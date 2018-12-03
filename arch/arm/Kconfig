@@ -1479,6 +1479,20 @@ config TARGET_LS1046AFRWY
 	  The LS1046A Freeway Board (FRWY) is a high-performance
 	  development platform that supports the QorIQ LS1046A
 	  Layerscape Architecture processor.
+
+config TARGET_FIREANT
+	bool "Support MSCC FireAnt platform"
+	select ARM64
+	select DM
+	select DM_GPIO
+	select DM_SERIAL
+	select OF_CONTROL
+	select SYS_NS16550
+	imply CMD_DM
+	  help
+	  Support for MSCC FireArm reference board platform. It support
+	  2Gb DDR, and 2 A53 and a M3 core.
+
 config TARGET_H2200
 	bool "Support h2200"
 	select CPU_PXA
@@ -1794,6 +1808,7 @@ source "board/hisilicon/hikey/Kconfig"
 source "board/hisilicon/hikey960/Kconfig"
 source "board/hisilicon/poplar/Kconfig"
 source "board/isee/igep003x/Kconfig"
+source "board/mscc/fireant/Kconfig"
 source "board/phytec/pcm051/Kconfig"
 source "board/silica/pengwyn/Kconfig"
 source "board/spear/spear300/Kconfig"
