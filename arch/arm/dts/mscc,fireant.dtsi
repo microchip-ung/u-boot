@@ -4,9 +4,9 @@
  */
 
 / {
+	compatible = "mscc,fireant";
 	#address-cells = <1>;
 	#size-cells = <1>;
-	compatible = "mscc,fireant";
 
 	cpus {
 		#address-cells = <2>;
@@ -49,12 +49,26 @@
 		clock-frequency = <208333333>;
 	};
 	
+	soc {
+		compatible = "simple-bus";
+		#address-cells = <1>;
+		#size-cells = <1>;
+		ranges;
+
+		uart0: serial@0x1C090000 {
+			compatible = "arm,pl011", "arm,primecell";
+			reg = <0x1C090000 0x1000>;
+			clock = <19200000>;
+		};
+	};
+
 	ahb {
 		compatible = "simple-bus";
 		#address-cells = <1>;
 		#size-cells = <1>;
 		ranges = <0 0x60000000 0x10200000>;
 	
+/*
 		uart0: serial@10100000 {
 			compatible = "ns16550a";
 			reg = <0x10100000 0x20>;
@@ -64,5 +78,6 @@
 	
 			status = "disabled";
 		};
+*/
 	};
 };
