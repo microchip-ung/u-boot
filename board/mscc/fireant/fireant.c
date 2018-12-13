@@ -50,6 +50,39 @@ static struct mm_region fa_mem_map[] = {
 
 struct mm_region *mem_map = fa_mem_map;
 
+#if defined(CONFIG_ARMV8_PTE_ROM)
+static inline void early_mmu_setup(void)
+{
+	unsigned int el = current_el();
+
+	/* point TTBR to the rom table */
+	set_ttbr_tcr_mair(el, (u64) rom_pgtable,
+			  get_tcr(el, NULL, NULL) &
+			  ~(TCR_ORGN_MASK | TCR_IRGN_MASK),
+			  MEMORY_ATTRIBUTES);
+
+	set_sctlr(get_sctlr() | CR_M);
+}
+
+int arch_cpu_init(void)
+{
+	/*
+	 * This function is called before U-Boot relocates itself to speed up
+	 * on system running. It is not necessary to run if performance is not
+	 * critical. Skip if MMU is already enabled by SPL or other means.
+	 */
+	if (get_sctlr() & CR_M)
+		return 0;
+
+	icache_enable();
+	__asm_invalidate_dcache_all();
+	__asm_invalidate_tlb_all();
+	early_mmu_setup();
+	set_sctlr(get_sctlr() | CR_C);
+	return 0;
+}
+#endif
+
 void reset_cpu(ulong ignore)
 {
 }

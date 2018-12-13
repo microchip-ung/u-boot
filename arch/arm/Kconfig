@@ -1490,7 +1490,7 @@ config TARGET_FIREANT
 	select SYS_NS16550
 	imply CMD_DM
 	  help
-	  Support for MSCC FireArm reference board platform. It support
+	  Support for MSCC FireAnt reference board platform. It support
 	  2Gb DDR, and 2 A53 and a M3 core.
 
 config TARGET_H2200

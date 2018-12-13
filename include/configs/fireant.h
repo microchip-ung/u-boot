@@ -1,3 +1,11 @@
+// SPDX-License-Identifier: (GPL-2.0+ OR MIT)
+/*
+ * Copyright (c) 2018 Microsemi Corporation
+ */
+
+#ifndef __INCL_INCLUDE_CONFIGS_FIREANT__
+#define __INCL_INCLUDE_CONFIGS_FIREANT__
+
 #include <linux/sizes.h>
 
 #define __FVP__			/* ARM Fixed Virtual Platform */
@@ -42,3 +50,5 @@
 #if defined(__FVP__)
 #define V2M_PA_CS3			0x1c000000
 #endif
+
+#endif	/* __INCL_INCLUDE_CONFIGS_FIREANT__ */

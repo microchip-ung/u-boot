@@ -129,6 +129,13 @@ SECTIONS
 		*(.__image_copy_end)
 	}
 
+#ifdef CONFIG_ARMV8_PTE_ROM
+	. = ALIGN(CONFIG_ARMV8_PTE_ROM_ALIGNMENT);
+	.ptetable : {
+		*(.ptetable)
+	}
+#endif
+
 	. = ALIGN(8);
 
 	.rel_dyn_start :
