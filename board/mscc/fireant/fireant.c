@@ -81,6 +81,17 @@ int arch_cpu_init(void)
 	set_sctlr(get_sctlr() | CR_C);
 	return 0;
 }
+
+/* Note: This disables the cache first to force the dcache_enable() to
+ * generate the "real" PTE table. If this is not done the early ROM
+ * PTE table is left untouched (which is not desired).
+ */
+void enable_caches(void)
+{
+	dcache_disable();
+	icache_enable();
+	dcache_enable();
+}
 #endif
 
 void reset_cpu(ulong ignore)
