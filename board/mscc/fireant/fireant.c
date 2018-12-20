@@ -4,7 +4,6 @@
  */
 
 #include <common.h>
-#include <asm/armv8/cpu.h>
 #include <asm/armv8/mmu.h>
 
 #include <linux/sizes.h>
@@ -17,7 +16,7 @@ static struct mm_region fa_mem_map[] = {
 	{
 		.virt = 0x00000000UL, /* SPI/DDR mirror */
 		.phys = 0x00000000UL,
-		.size = SZ_4G,
+		.size = 4UL * SZ_1G,
 		.attrs = PTE_BLOCK_MEMTYPE(MT_NORMAL) |
 			 PTE_BLOCK_INNER_SHARE
 	}, {
