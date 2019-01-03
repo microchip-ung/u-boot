@@ -5,7 +5,7 @@
 
 / {
 	compatible = "mscc,fireant";
-	#address-cells = <1>;
+	#address-cells = <2>;
 	#size-cells = <1>;
 
 	cpus {
@@ -51,27 +51,67 @@
 	
 	soc {
 		compatible = "simple-bus";
-		#address-cells = <1>;
+		#address-cells = <2>;
 		#size-cells = <1>;
-		ranges;
 
 		uart0: serial@0x1C090000 {
 			compatible = "arm,pl011", "arm,primecell";
-			reg = <0x1C090000 0x1000>;
+			reg = <0 0x1C090000 0x1000>;
 			clock = <19200000>;
 		};
 	};
 
 	ahb {
 		compatible = "simple-bus";
-		#address-cells = <1>;
+		#address-cells = <2>;
 		#size-cells = <1>;
-		ranges = <0 0x60000000 0x10200000>;
-	
+		ranges;
+
+		gpio: pinctrl@6110101e0 {
+			compatible = "mscc,fireant-pinctrl";
+			reg = <6 0x110101e0 0x90>;
+			gpio-controller;
+			#gpio-cells = <2>;
+			gpio-ranges = <&gpio 0 0 64>;
+
+			sgpio_pins: sgpio-pins {
+				pins = "GPIO_0", "GPIO_1", "GPIO_2", "GPIO_3";
+				function = "sio";
+			};
+
+			sgpio1_pins: sgpio1-pins {
+				pins = "GPIO_4", "GPIO_5", "GPIO_12", "GPIO_13";
+				function = "sio1";
+			};
+
+			sgpio2_pins: sgpio2-pins {
+				pins = "GPIO_30", "GPIO_31", "GPIO_32", "GPIO_33";
+				function = "sio2";
+			};
+
+			uart_pins: uart-pins {
+				pins = "GPIO_10", "GPIO_11";
+				function = "uart";
+			};
+
+			uart2_pins: uart2-pins {
+				pins = "GPIO_26", "GPIO_27";
+				function = "uart2";
+			};
+
+			uart3_pins: uart3-pins {
+				pins = "GPIO_23", "GPIO_24";
+				function = "uart3";
+			};
+		};
+
+
 /*
-		uart0: serial@10100000 {
+		uart0: serial@600100000 {
+			pinctrl-0 = <&uart_pins>;
+			pinctrl-names = "default";
 			compatible = "ns16550a";
-			reg = <0x10100000 0x20>;
+			reg = <6 0x00100000 0x20>;
 			clocks = <&ahb_clk>;
 			reg-io-width = <4>;
 			reg-shift = <2>;
@@ -79,5 +119,6 @@
 			status = "disabled";
 		};
 */
+
 	};
 };
