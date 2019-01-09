@@ -8,9 +8,14 @@
 
 #include <linux/sizes.h>
 
-#define __FVP__			/* ARM Fixed Virtual Platform */
+#define CONFIG_ENV_SIZE                 SZ_256K
 
-#define CONFIG_ENV_SIZE			SZ_128K
+#if defined(CONFIG_ENV_IS_IN_SPI_FLASH) && !defined(CONFIG_ENV_OFFSET)
+#define CONFIG_ENV_OFFSET               SZ_1M
+#define CONFIG_ENV_SECT_SIZE            SZ_256K
+#endif
+
+#define __FVP__			/* ARM Fixed Virtual Platform */
 
 #define PHYS_SPI			0x300000000
 #define PHYS_NAND			0x400000000
