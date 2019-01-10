@@ -1,0 +1,56 @@
+// SPDX-License-Identifier: (GPL-2.0+ OR MIT)
+/*
+ * Copyright (c) 2019 Microsemi Corporation
+ */
+
+/dts-v1/;
+#include "mscc,fireant.dtsi"
+
+/ {
+	compatible = "mscc,fireant";
+
+	aliases {
+		spi0 = &spi0;
+		serial0 = &uart0;
+	};
+
+	chosen {
+		stdout-path = "serial0:115200n8";
+	};
+
+	ahb {
+		// NB: Interim only
+		uart0: serial@0x1C090000 {
+			compatible = "arm,pl011", "arm,primecell";
+			reg = <0 0x1C090000 0x1000>;
+			clock = <19200000>;
+
+			status = "disabled";
+		};
+		// NB: To be uart0 (veloce,metal)
+		uart1: serial@600100000 {
+			pinctrl-0 = <&uart_pins>;
+			pinctrl-names = "default";
+			compatible = "ns16550a";
+			reg = <6 0x00100000 0x20>;
+			clocks = <&ahb_clk>;
+			reg-io-width = <4>;
+			reg-shift = <2>;
+
+			status = "disabled";
+		};
+	};
+};
+
+&uart0 {
+        status = "okay";
+};
+
+&spi0 {
+	status = "okay";
+	spi-flash@0 {
+		compatible = "spi-flash";
+		spi-max-frequency = <18000000>; /* input clock */
+		reg = <0>; /* CS0 */
+	};
+};

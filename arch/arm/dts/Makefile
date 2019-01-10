@@ -195,6 +195,10 @@ dtb-$(CONFIG_ARCH_MVEBU) +=			\
 	armada-xp-db-xc3-24g4xg.dtb		\
 	armada-xp-crs305-1g-4s.dtb
 
+dtb-$(CONFIG_TARGET_FIREANT) += \
+	fireant_pcb125.dtb \
+	fireant_pcb134.dtb \
+	fireant_fvp.dtb
 dtb-$(CONFIG_ARCH_UNIPHIER_LD11) += \
 	uniphier-ld11-global.dtb \
 	uniphier-ld11-ref.dtb

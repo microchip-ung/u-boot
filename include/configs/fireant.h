@@ -15,7 +15,9 @@
 #define CONFIG_ENV_SECT_SIZE            SZ_256K
 #endif
 
+#if defined(CONFIG_TARGET_FIREANT_FVP)
 #define __FVP__			/* ARM Fixed Virtual Platform */
+#endif
 
 #define PHYS_SPI			0x300000000
 #define PHYS_NAND			0x400000000
@@ -55,5 +57,7 @@
 #if defined(__FVP__)
 #define V2M_PA_CS3			0x1c000000
 #endif
+
+#define CONFIG_BOARD_TYPES
 
 #endif	/* __INCL_INCLUDE_CONFIGS_FIREANT__ */

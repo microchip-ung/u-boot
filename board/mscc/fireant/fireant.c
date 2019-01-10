@@ -5,12 +5,18 @@
 
 #include <common.h>
 #include <asm/armv8/mmu.h>
+#include <fdtdec.h>
 
 #include <linux/sizes.h>
 
 #include "fa_helpers.h"
 
 DECLARE_GLOBAL_DATA_PTR;
+
+enum {
+	BOARD_TYPE_PCB125 = 0xAABBEE00,
+	BOARD_TYPE_PCB134,
+};
 
 static struct mm_region fa_mem_map[] = {
 	{
@@ -32,7 +38,7 @@ static struct mm_region fa_mem_map[] = {
 		.attrs = PTE_BLOCK_MEMTYPE(MT_DEVICE_NGNRNE) |
 			 PTE_BLOCK_NON_SHARE |
 			 PTE_BLOCK_PXN | PTE_BLOCK_UXN
-#if defined(__FVP__)
+#if defined(CONFIG_TARGET_FIREANT_FVP)
 	}, {
 		.virt = V2M_PA_CS3,
 		.phys = V2M_PA_CS3,
@@ -114,3 +120,37 @@ int board_init(void)
 {
 	return 0;
 }
+
+#if defined(CONFIG_MULTI_DTB_FIT)
+int board_fit_config_name_match(const char *name)
+{
+#if defined (CONFIG_TARGET_FIREANT_FVP)
+	if (strcmp(name, "fireant_fvp") == 0)
+		return 0;
+#endif
+	if (gd->board_type == BOARD_TYPE_PCB125 &&
+	    strcmp(name, "fireant_pcb125") == 0)
+		return 0;
+
+	if (gd->board_type == BOARD_TYPE_PCB134 &&
+	    strcmp(name, "fireant_pcb134") == 0)
+		return 0;
+	return -1;
+}
+#endif
+
+#if defined(CONFIG_DTB_RESELECT)
+static void do_board_detect(void)
+{
+	/* For now */
+	gd->board_type = BOARD_TYPE_PCB125;
+}
+
+int embedded_dtb_select(void)
+{
+	do_board_detect();
+	fdtdec_setup();
+
+	return 0;
+}
+#endif
