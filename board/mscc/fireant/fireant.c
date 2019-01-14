@@ -6,8 +6,8 @@
 #include <common.h>
 #include <asm/armv8/mmu.h>
 #include <fdtdec.h>
-
 #include <linux/sizes.h>
+#include <led.h>
 
 #include "fa_helpers.h"
 
@@ -118,6 +118,10 @@ int dram_init(void)
 
 int board_init(void)
 {
+        /* LED setup */
+	if (IS_ENABLED(CONFIG_LED))
+		led_default_state();
+
 	return 0;
 }
 
