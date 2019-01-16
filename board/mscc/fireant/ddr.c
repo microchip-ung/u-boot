@@ -100,7 +100,7 @@ static inline void config_ddr34_memory_controller_reg(void)
 	var = readl(MSCC_DDR_UMCTL2_INIT5);
 	var &= ~MSCC_M_DDR_UMCTL2_INIT5_DEV_ZQINIT_X32;
 	// tdave: Updated value of ZQINIT field from 0x10 to 0x11
-	var |= MSCC_F_DDR_UMCTL2_INIT5_DEV_ZQINIT_X32(0x11); //;#[expr ($params(tZQinitc)/(2*32*$params(dfi_clk_period)))]
+	var |= MSCC_F_DDR_UMCTL2_INIT5_DEV_ZQINIT_X32(params_zqinit_x32); //;#[expr ($params(tZQinitc)/(2*32*$params(dfi_clk_period)))]
 	writel(var, MSCC_DDR_UMCTL2_INIT5);
 
 	if (params_mem_type == DDR4) {
@@ -272,8 +272,8 @@ static inline void config_ddr34_memory_controller_reg(void)
 	var &= ~MSCC_M_DDR_UMCTL2_DFITMG1_DFI_T_DRAM_CLK_ENABLE;
 	var &= ~MSCC_M_DDR_UMCTL2_DFITMG1_DFI_T_DRAM_CLK_DISABLE;
 	var &= ~MSCC_M_DDR_UMCTL2_DFITMG1_DFI_T_WRDATA_DELAY;
-	var |= MSCC_F_DDR_UMCTL2_DFITMG1_DFI_T_DRAM_CLK_ENABLE(0x4);
-	var |= MSCC_F_DDR_UMCTL2_DFITMG1_DFI_T_DRAM_CLK_DISABLE(0x4);
+	var |= MSCC_F_DDR_UMCTL2_DFITMG1_DFI_T_DRAM_CLK_ENABLE(params_dram_clk_enable);
+	var |= MSCC_F_DDR_UMCTL2_DFITMG1_DFI_T_DRAM_CLK_DISABLE(params_dram_clk_enable);
 	var |= MSCC_F_DDR_UMCTL2_DFITMG1_DFI_T_WRDATA_DELAY(0x3);
 	writel(var, MSCC_DDR_UMCTL2_DFITMG1);
 
@@ -318,15 +318,15 @@ static inline void config_ddr34_memory_controller_reg(void)
 //  ## Address mapping
 	var = readl(MSCC_DDR_UMCTL2_ADDRMAP0);
 	var &= ~MSCC_M_DDR_UMCTL2_ADDRMAP0_ADDRMAP_CS_BIT0;
-	var |= MSCC_F_DDR_UMCTL2_ADDRMAP0_ADDRMAP_CS_BIT0(23); //#Internal Base: 6, thus hif_bit = 6 + 23 = 29
+	var |= MSCC_F_DDR_UMCTL2_ADDRMAP0_ADDRMAP_CS_BIT0(params_addrmap_cs_bit0); //#Internal Base: 6, thus hif_bit = 6 + 23 = 29
 	writel(var, MSCC_DDR_UMCTL2_ADDRMAP0);
 
 	var = readl(MSCC_DDR_UMCTL2_ADDRMAP1);
 	var &= ~MSCC_M_DDR_UMCTL2_ADDRMAP1_ADDRMAP_BANK_B0;
 	var &= ~MSCC_M_DDR_UMCTL2_ADDRMAP1_ADDRMAP_BANK_B1;
 	var &= ~MSCC_M_DDR_UMCTL2_ADDRMAP1_ADDRMAP_BANK_B2;
-	var |= MSCC_F_DDR_UMCTL2_ADDRMAP1_ADDRMAP_BANK_B0(24);  // #Internal Base: 2, thus hif_bit = 2 + 24 = 26
-	var |= MSCC_F_DDR_UMCTL2_ADDRMAP1_ADDRMAP_BANK_B1(24);  // #Internal Base: 3, thus hif_bit = 3 + 24 = 27
+	var |= MSCC_F_DDR_UMCTL2_ADDRMAP1_ADDRMAP_BANK_B0(params_addrmap_bank_b0);  // #Internal Base: 2, thus hif_bit = 2 + 24 = 26
+	var |= MSCC_F_DDR_UMCTL2_ADDRMAP1_ADDRMAP_BANK_B1(params_addrmap_bank_b1);  // #Internal Base: 3, thus hif_bit = 3 + 24 = 27
 	var |= MSCC_F_DDR_UMCTL2_ADDRMAP1_ADDRMAP_BANK_B2(63);  // #Internal Base: 4, ####################### NOT USED
 	writel(var, MSCC_DDR_UMCTL2_ADDRMAP1);
 
@@ -377,8 +377,8 @@ static inline void config_ddr34_memory_controller_reg(void)
 	var &= ~MSCC_M_DDR_UMCTL2_ADDRMAP6_ADDRMAP_ROW_B15;
 	var |= MSCC_F_DDR_UMCTL2_ADDRMAP6_ADDRMAP_ROW_B12(4); // #Internal Base: 18, thus hif_bit = 18 + 4 = 22
 	var |= MSCC_F_DDR_UMCTL2_ADDRMAP6_ADDRMAP_ROW_B13(4); // #Internal Base: 19, thus hif_bit = 19 + 4 = 23
-	var |= MSCC_F_DDR_UMCTL2_ADDRMAP6_ADDRMAP_ROW_B14(4); // #Internal Base: 20, thus hif_bit = 20 + 4 = 24
-	var |= MSCC_F_DDR_UMCTL2_ADDRMAP6_ADDRMAP_ROW_B15(4); // #Internal Base: 21, thus hif_bit = 21 + 4 = 25
+	var |= MSCC_F_DDR_UMCTL2_ADDRMAP6_ADDRMAP_ROW_B14(params_addrmap_bank_b14); // #Internal Base: 20, thus hif_bit = 20 + 4 = 24
+	var |= MSCC_F_DDR_UMCTL2_ADDRMAP6_ADDRMAP_ROW_B15(params_addrmap_bank_b14); // #Internal Base: 21, thus hif_bit = 21 + 4 = 25
 	writel(var, MSCC_DDR_UMCTL2_ADDRMAP6);
 
 	var = readl(MSCC_DDR_UMCTL2_ADDRMAP7);
@@ -391,11 +391,20 @@ static inline void config_ddr34_memory_controller_reg(void)
 	var = readl(MSCC_DDR_UMCTL2_ADDRMAP8);
 	var &= ~MSCC_M_DDR_UMCTL2_ADDRMAP8_ADDRMAP_BG_B0;
 	var &= ~MSCC_M_DDR_UMCTL2_ADDRMAP8_ADDRMAP_BG_B1;
-	var |= MSCC_F_DDR_UMCTL2_ADDRMAP8_ADDRMAP_BG_B0(26); //  #Internal Base: 2, thus hif_bit = 2 + 26 = 28
-	var |= MSCC_F_DDR_UMCTL2_ADDRMAP8_ADDRMAP_BG_B1(63); //  #Internal Base: 3, ###################### NOT USED
+	var |= MSCC_F_DDR_UMCTL2_ADDRMAP8_ADDRMAP_BG_B0(params_addrmap_bg_b0); //  #Internal Base: 2, thus hif_bit = 2 + 26 = 28
+	var |= MSCC_F_DDR_UMCTL2_ADDRMAP8_ADDRMAP_BG_B1(params_addrmap_bg_b1); //  #Internal Base: 3, ###################### NOT USED
 	writel(var, MSCC_DDR_UMCTL2_ADDRMAP8);
+
+#if defined(CONFIG_TARGET_FIREANT_VELOCE)
+	// Configuring ECC Mode. 0x0 = ECC disabled, 0x4 = SECDED over 1 beat, 0x5 = Advance ECC
+	var = readl(MSCC_DDR_UMCTL2_ECCCFG0);
+	var &= ~MSCC_M_DDR_UMCTL2_ECCCFG0_ECC_MODE;
+	var |= MSCC_F_DDR_UMCTL2_ECCCFG0_ECC_MODE(4);
+	writel(var, MSCC_DDR_UMCTL2_ECCCFG0);
+#endif
 }
 
+#if !defined(CONFIG_TARGET_FIREANT_VELOCE)
 static inline void config_PHY_initialization_reg(void)
 {
 	u32 var;
@@ -730,6 +739,7 @@ static inline u32 DATA_training(void)
 	// var2 = MSCC_DDR_PHY_DX0GSR0;
 	return var;
 }
+#endif
 
 static inline u8 DDR_initialization(void)
 {
@@ -741,6 +751,45 @@ static inline u8 DDR_initialization(void)
 	//var |= MSCC_M_CPU_RESET_MEM_RST;
 	//MSCC_CPU_RESET = var;               //## Assert the core_ddrc_rstn reset
 
+	// After power-up:
+	// 1. Assert the resets (presetn, core_ddrc_rstn, aresetn_n)
+	// 2. Start the clocks (pclk, core_ddrc_core_clk, aclk_n)
+	// 3. Deassert presetn once the clocks are active and stable
+	// 4. Allow 10 cycles for synchronization of presetn to core_ddrc_core_clk and aclk domains and to permit
+	// initialization of end logic.
+	// 5. Initialize the registers
+	// 6. Deassert the resets (core_ddrc_rstn and aresetn_n)
+
+	// Assert resets
+	var = readl(MSCC_CPU_DDRCTRL_RST);
+	var |= MSCC_M_CPU_DDRCTRL_RST_DDRC_RST;
+	var |= MSCC_M_CPU_DDRCTRL_RST_DDR_AXI_RST;
+	var |= MSCC_M_CPU_DDRCTRL_RST_DDR_APB_RST;
+	var |= MSCC_M_CPU_DDRCTRL_RST_DDRPHY_CTL_RST;
+	var |= MSCC_M_CPU_DDRCTRL_RST_DDRPHY_APB_RST;
+	writel(var, MSCC_CPU_DDRCTRL_RST);
+
+	// Start the clocks
+	var = readl(MSCC_CPU_DDRCTRL_CLK);
+	var |= MSCC_M_CPU_DDRCTRL_CLK_DDR_CLK_ENA;
+	var |= MSCC_M_CPU_DDRCTRL_CLK_DDR_AXI_CLK_ENA;
+	var |= MSCC_M_CPU_DDRCTRL_CLK_DDR_APB_CLK_ENA;
+	var |= MSCC_M_CPU_DDRCTRL_CLK_DDRPHY_CTL_CLK_ENA;
+#if !defined(CONFIG_TARGET_FIREANT_VELOCE)
+	var |= MSCC_M_CPU_DDRCTRL_CLK_DDRPHY_APB_CLK_ENA;
+#endif
+	writel(var, MSCC_CPU_DDRCTRL_CLK);
+
+	// Deassert presetn once the clocks are active and stable
+	var = readl(MSCC_CPU_DDRCTRL_RST);
+	var &= ~MSCC_M_CPU_DDRCTRL_RST_DDRC_RST;    // Deassert the core_ddrc_rstn
+	var &= ~MSCC_M_CPU_DDRCTRL_RST_DDR_AXI_RST; // Deassert aresetn_0
+	var &= ~MSCC_M_CPU_DDRCTRL_RST_DDRPHY_CTL_RST; // Deassert the DDR MPHY reset
+#if !defined(CONFIG_TARGET_FIREANT_VELOCE)
+	var &= ~MSCC_M_CPU_DDRCTRL_RST_DDRPHY_APB_RST; // Deassert the DDR MPHY APB reset
+#endif
+	writel(var, MSCC_CPU_DDRCTRL_RST);
+
 	config_ddr34_memory_controller_reg(); //## Configure Memory Controller Register for DDR3/4
 
 	my_wait(5, 6);
@@ -750,6 +799,8 @@ static inline u8 DDR_initialization(void)
 	writel(var, MSCC_CPU_RESET);               // ## Deassert the core_ddrc_rstn reset
 
 	my_wait(5, 7);
+
+#if !defined(CONFIG_TARGET_FIREANT_VELOCE)
 
 	config_PHY_initialization_reg();              // ## Configure PUB/PHY register for initialization
 
@@ -771,12 +822,19 @@ static inline u8 DDR_initialization(void)
 		my_print(ERROR_MSG, 1);
 		return 0;
 	}
+#endif
 
 	var = readl(MSCC_DDR_UMCTL2_SWCTL);
 	var &= ~MSCC_M_DDR_UMCTL2_SWCTL_SW_DONE;
 	writel(var, MSCC_DDR_UMCTL2_SWCTL);
 
 	var2 = readl(MSCC_DDR_UMCTL2_DFIMISC);
+#if defined(CONFIG_TARGET_FIREANT_VELOCE)
+	// DFI_INIT_START qualify the “DFI_FREQ_RATIO” signal.  On
+	// Veloce DDR4 DFI will drive DRAM clock. uMCTL2 (MC) and
+	// DDR4 multi-PHY do not support DFI_FREQ_RATIO signal.
+	var2 |= MSCC_M_DDR_UMCTL2_DFIMISC_DFI_INIT_START;
+#endif
 	var2 |= MSCC_M_DDR_UMCTL2_DFIMISC_DFI_INIT_COMPLETE_EN;
 	writel(var2, MSCC_DDR_UMCTL2_DFIMISC);
 
@@ -785,7 +843,6 @@ static inline u8 DDR_initialization(void)
 
 	// wait for SWSTAT.sw_done_ack to become '1'
 	u32 timeout = 100;
-
 	do {
 		var = MSCC_X_DDR_UMCTL2_SWSTAT_SW_DONE_ACK(readl(MSCC_DDR_UMCTL2_SWSTAT));
 		timeout -= 1;
@@ -796,6 +853,21 @@ static inline u8 DDR_initialization(void)
 		my_print(TIMEOUT, 6);
 		return 0;
 	}
+
+#if defined(CONFIG_TARGET_FIREANT_VELOCE)
+	timeout = 100;
+	do {
+		var = MSCC_X_DDR_UMCTL2_DFISTAT_DFI_INIT_COMPLETE(readl(MSCC_DDR_UMCTL2_DFISTAT));
+		timeout -= 1;
+		if (var == 0) {
+			my_wait(10,9);
+		}
+	} while (var == 0 && timeout > 0);
+	if (timeout == 0) {
+		my_print(TIMEOUT,6);
+		return 0;
+	}
+#endif
 
 	// wait for STAT.operating_mode to become "normal"
 	timeout = 1000;
@@ -811,6 +883,11 @@ static inline u8 DDR_initialization(void)
 		return 0;
 	}
 
+#if defined(CONFIG_TARGET_FIREANT_VELOCE)
+	setbits_le32(MSCC_DDR_UMCTL2_RFSHCTL3, MSCC_M_DDR_UMCTL2_RFSHCTL3_DIS_AUTO_REFRESH);
+#endif
+
+#if !defined(CONFIG_TARGET_FIREANT_VELOCE)
 	//################ DATA training  ###########################
 
 	if (params_data_training) {
@@ -833,6 +910,7 @@ static inline u8 DDR_initialization(void)
 	}
 
 	my_wait(10, 0xb);
+#endif
 
 	// Enable AXI port
 	setbits_le32(MSCC_DDR_UMCTL2_PCTRL_0, MSCC_M_DDR_UMCTL2_PCTRL_0_PORT_EN);

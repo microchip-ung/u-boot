@@ -1164,6 +1164,8 @@
 #define  MSCC_F_CPU_DDRCTRL_CLK_DDR_APB_CLK_ENA(x)      ((x) ? BIT(2) : 0)
 #define  MSCC_M_CPU_DDRCTRL_CLK_DDR_APB_CLK_ENA         BIT(2)
 #define  MSCC_X_CPU_DDRCTRL_CLK_DDR_APB_CLK_ENA(x)      ((x) & BIT(2) ? 1 : 0)
+#define  MSCC_M_CPU_DDRCTRL_CLK_DDRPHY_CTL_CLK_ENA      BIT(3)
+#define  MSCC_M_CPU_DDRCTRL_CLK_DDRPHY_APB_CLK_ENA      BIT(4)
 
 #define MSCC_CPU_DDRCTRL_RST                 MSCC_IOREG(MSCC_TO_CPU,0xb1)
 #define  MSCC_F_CPU_DDRCTRL_RST_DDRC_RST(x)             ((x) ? BIT(0) : 0)
@@ -1175,6 +1177,7 @@
 #define  MSCC_F_CPU_DDRCTRL_RST_DDR_APB_RST(x)          ((x) ? BIT(2) : 0)
 #define  MSCC_M_CPU_DDRCTRL_RST_DDR_APB_RST             BIT(2)
 #define  MSCC_X_CPU_DDRCTRL_RST_DDR_APB_RST(x)          ((x) & BIT(2) ? 1 : 0)
-
+#define  MSCC_M_CPU_DDRCTRL_RST_DDRPHY_CTL_RST          BIT(3)
+#define  MSCC_M_CPU_DDRCTRL_RST_DDRPHY_APB_RST          BIT(4)
 
 #endif /* _MSCC_FA_REGS_CPU_H_ */
