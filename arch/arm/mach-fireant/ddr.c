@@ -5,13 +5,14 @@
 
 #include <common.h>
 #include <asm/io.h>
+#include <debug_uart.h>
 
 #include "fa_helpers.h"
 #include "ddr.h"
 
-#include "include/mscc_fa_regs_cpu.h"
-#include "include/mscc_fa_regs_ddr_phy.h"
-#include "include/mscc_fa_regs_ddr_umctl2.h"
+#include "mscc_fa_regs_cpu.h"
+#include "mscc_fa_regs_ddr_phy.h"
+#include "mscc_fa_regs_ddr_umctl2.h"
 
 enum {
 	WAIT_START = 0x1,
@@ -23,6 +24,8 @@ enum {
 
 static inline void my_print(u16 val, u16 msg)
 {
+	printch('*');
+	printch('0'+val);
 	writel(((val << 16) | msg), MSCC_CPU_GPR(0));
 }
 
@@ -35,11 +38,11 @@ static inline void dsb_barrier(void)
 static inline void wait_n_cycles(const u32 cycles, const uint16_t msg)
 {
 	dsb_barrier();
-	my_print(WAIT_START, msg);
+	//my_print(WAIT_START, msg);
 	for (u32 i = 0; i < cycles; i++)
 		asm volatile("nop");
 	dsb_barrier();
-	my_print(WAIT_FINISH, msg);
+	//my_print(WAIT_FINISH, msg);
 }
 
 static inline void my_wait(const u32 t_nsec, const uint16_t msg)

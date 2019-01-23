@@ -1488,6 +1488,7 @@ config TARGET_FIREANT
 	select DM_SERIAL
 	select OF_CONTROL
 	select SYS_NS16550
+	select ARCH_EARLY_INIT_R
 	imply CMD_DM
 	  help
 	  Support for MSCC FireAnt reference board platform. It support

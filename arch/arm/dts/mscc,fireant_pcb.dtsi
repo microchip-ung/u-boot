@@ -19,16 +19,7 @@
 	};
 
 	ahb {
-		// NB: Interim only
-		uart0: serial@0x1C090000 {
-			compatible = "arm,pl011", "arm,primecell";
-			reg = <0 0x1C090000 0x1000>;
-			clock = <19200000>;
-
-			status = "disabled";
-		};
-		// NB: To be uart0 (veloce,metal)
-		uart1: serial@600100000 {
+		uart0: serial@600100000 {
 			pinctrl-0 = <&uart_pins>;
 			pinctrl-names = "default";
 			compatible = "ns16550a";
