@@ -11,9 +11,8 @@
 /* We need to set up the ROM TTB early */
 #define CONFIG_ENABLE_ARM_SOC_BOOT0_HOOK
 
-#ifdef CONFIG_DEBUG_UART
-#define CONFIG_DEBUG_UART_BOARD_INIT
-#endif
+/* 32-bit register interface */
+#define CONFIG_SYS_NS16550_MEM32
 
 #define CONFIG_ENV_SIZE                 SZ_256K
 
@@ -49,12 +48,13 @@
 #define PHYS_SRAM_SIZE			SZ_64K
 #endif
 
-#define CONFIG_SYS_INIT_SP_ADDR         (PHYS_SRAM_ADDR + PHYS_SRAM_SIZE)
+#define BOOT0_SP_ADDR			(PHYS_SRAM_ADDR + PHYS_SRAM_SIZE)
+#define CONFIG_SYS_INIT_SP_ADDR         (PHYS_DDR + SZ_128M)
 
 /* Size of malloc() pool */
 #define CONFIG_SYS_MALLOC_LEN		(CONFIG_ENV_SIZE + SZ_8M)
 
-#define CONFIG_GICV3
+//#define CONFIG_GICV3
 #ifdef CONFIG_GICV3
 #if defined(CONFIG_TARGET_FIREANT_FVP)
 #define GICD_BASE                       (0x2f000000)

@@ -13,10 +13,11 @@
 #include <led.h>
 #include <debug_uart.h>
 
-#include "mscc_fa_regs_common.h"
+#include "mscc_fa_regs_devcpu_gcb.h"
+
 #include "fa_helpers.h"
 
-DECLARE_GLOBAL_DATA_PTR;	/* XXX */
+DECLARE_GLOBAL_DATA_PTR;
 
 enum {
 	BOARD_TYPE_PCB125 = 0xAABBEE00,
@@ -64,33 +65,48 @@ void reset_cpu(ulong ignore)
 {
 }
 
+static inline void mscc_gpio_set_alternate(int gpio, int mode)
+{
+	u32 mask = BIT(gpio);
+	u32 val0, val1;
+
+	val0 = readl(MSCC_DEVCPU_GCB_GPIO_ALT(0));
+	val1 = readl(MSCC_DEVCPU_GCB_GPIO_ALT(1));
+	if (mode == 1) {
+		val0 |= mask;
+		val1 &= ~mask;
+	} else if (mode == 2) {
+		val0 &= ~mask;
+		val1 |= mask;
+	} else if (mode == 3) {
+		val0 |= mask;
+		val1 |= mask;
+	} else {
+		val0 &= ~mask;
+		val1 &= ~mask;
+	}
+	writel(val0, MSCC_DEVCPU_GCB_GPIO_ALT(0));
+	writel(val1, MSCC_DEVCPU_GCB_GPIO_ALT(1));
+}
+
 #ifdef CONFIG_DEBUG_UART_BOARD_INIT
 void board_debug_uart_init(void)
 {
-#define MSCC_TO_DEVCPU_GCB      MSCC_IO_OFFSET1(0x01010000) /*!< Base offset for target DEVCPU_GCB */
-#define VTSS_DEVCPU_GCB_GPIO_GPIO_ALT(ri)    MSCC_IOREG(MSCC_TO_DEVCPU_GCB,0x88 + (ri))
-	writel(0xFFFFFFFF, VTSS_DEVCPU_GCB_GPIO_GPIO_ALT(0));
-	writel(0xfffff3ff, VTSS_DEVCPU_GCB_GPIO_GPIO_ALT(1));
+	mscc_gpio_set_alternate(10, 1);
+	mscc_gpio_set_alternate(11, 1);
 }
 #endif
-
-int arch_early_init_r(void)
-{
-#ifdef CONFIG_DEBUG_UART
-	debug_uart_init();
-#endif
-	return 0;
-}
-
 
 int print_cpuinfo(void)
 {
+	printch('!');
 	printf("CPU:   ARM A53\n");
 	return 0;
 }
 
 int dram_init(void)
 {
+	printch('%');
 	debug("%s: gd %p, gd->ram_size = %p, 0x%08llux, gd->bd %p\n", __FUNCTION__,
 	      gd, &gd->ram_size, gd->ram_size, gd->bd);
 	gd->ram_size = PHYS_SDRAM_1_SIZE;
@@ -99,7 +115,6 @@ int dram_init(void)
 	if (gd->ram_size != PHYS_SDRAM_1_SIZE) {
 		debug("*** %s: Unable to write at address %p\n", __FUNCTION__, &gd->ram_size);
 	}
-	ddr_setup();
 	debug("%s: gd %p, gd->ram_size = %p, 0x%08llux, gd->bd %p\n", __FUNCTION__,
 	      gd, &gd->ram_size, gd->ram_size, gd->bd);
 	return 0;
@@ -107,6 +122,7 @@ int dram_init(void)
 
 int dram_init_banksize(void)
 {
+	printch('+');
 	debug("%s: gd->bd %p, bi_dram[0].start %p, bi_dram[0].size 0x%08llux\n", __FUNCTION__,
 	      gd->bd, (void*) gd->bd->bi_dram[0].start, gd->bd->bi_dram[0].size);
 	gd->bd->bi_dram[0].start = PHYS_SDRAM_1;
@@ -122,6 +138,7 @@ int dram_init_banksize(void)
 
 int board_init(void)
 {
+	printch('/');
         /* LED setup */
 	if (IS_ENABLED(CONFIG_LED))
 		led_default_state();
@@ -150,15 +167,24 @@ int board_fit_config_name_match(const char *name)
 #if defined(CONFIG_DTB_RESELECT)
 static void do_board_detect(void)
 {
+	printch('&');
 	/* For now */
 	gd->board_type = BOARD_TYPE_PCB125;
 }
 
 int embedded_dtb_select(void)
 {
+	printch('~');
 	do_board_detect();
 	fdtdec_setup();
 
 	return 0;
 }
 #endif
+
+void boot0(void)
+{
+	debug_uart_init();
+	printch('#');
+	ddr_setup();
+}

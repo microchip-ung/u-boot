@@ -11,7 +11,9 @@
 #include "ddr.h"
 
 #include "mscc_fa_regs_cpu.h"
+#if !defined(CONFIG_TARGET_FIREANT_VELOCE)
 #include "mscc_fa_regs_ddr_phy.h"
+#endif
 #include "mscc_fa_regs_ddr_umctl2.h"
 
 enum {
@@ -25,36 +27,27 @@ enum {
 static inline void my_print(u16 val, u16 msg)
 {
 	printch('*');
-	printch('0'+val);
-	writel(((val << 16) | msg), MSCC_CPU_GPR(0));
+	printhex2(msg);
 }
 
-static inline void dsb_barrier(void)
+static inline void wait_n_cycles(const u32 cycles)
 {
-	asm volatile("dsb sy");
-	asm volatile("isb sy");
-}
-
-static inline void wait_n_cycles(const u32 cycles, const uint16_t msg)
-{
-	dsb_barrier();
-	//my_print(WAIT_START, msg);
 	for (u32 i = 0; i < cycles; i++)
 		asm volatile("nop");
-	dsb_barrier();
-	//my_print(WAIT_FINISH, msg);
 }
 
 static inline void my_wait(const u32 t_nsec, const uint16_t msg)
 {
-	wait_n_cycles(t_nsec / CPU_CLK_NS, msg);
+	//printch('w');
+	//printhex2(msg);
+	wait_n_cycles(t_nsec / CPU_CLK_NS);
 }
 
 static inline void config_ddr34_memory_controller_reg(void)
 {
-	//# Read the master register
 	u32 var;
 
+	/* Read the master register */
 	var = readl(MSCC_DDR_UMCTL2_MSTR);
 	// # Write in Master counter, by default DDR3 is enabled, so enable  DDR4
 	if (params_mem_type == DDR4) {
@@ -381,7 +374,7 @@ static inline void config_ddr34_memory_controller_reg(void)
 	var |= MSCC_F_DDR_UMCTL2_ADDRMAP6_ADDRMAP_ROW_B12(4); // #Internal Base: 18, thus hif_bit = 18 + 4 = 22
 	var |= MSCC_F_DDR_UMCTL2_ADDRMAP6_ADDRMAP_ROW_B13(4); // #Internal Base: 19, thus hif_bit = 19 + 4 = 23
 	var |= MSCC_F_DDR_UMCTL2_ADDRMAP6_ADDRMAP_ROW_B14(params_addrmap_bank_b14); // #Internal Base: 20, thus hif_bit = 20 + 4 = 24
-	var |= MSCC_F_DDR_UMCTL2_ADDRMAP6_ADDRMAP_ROW_B15(params_addrmap_bank_b14); // #Internal Base: 21, thus hif_bit = 21 + 4 = 25
+	var |= MSCC_F_DDR_UMCTL2_ADDRMAP6_ADDRMAP_ROW_B15(params_addrmap_bank_b15); // #Internal Base: 21, thus hif_bit = 21 + 4 = 25
 	writel(var, MSCC_DDR_UMCTL2_ADDRMAP6);
 
 	var = readl(MSCC_DDR_UMCTL2_ADDRMAP7);
@@ -746,60 +739,66 @@ static inline u32 DATA_training(void)
 
 static inline u8 DDR_initialization(void)
 {
-	u32 var, var2;
+	u32 var;
 
-	//################ PHY Initialization  ###########################
-	//# No need to set a MEM_RST bit to a '1' to reset the DDR memory since the default value of MEM_RST bit is equal to '1'.
-	//var = MSCC_CPU_RESET;
-	//var |= MSCC_M_CPU_RESET_MEM_RST;
-	//MSCC_CPU_RESET = var;               //## Assert the core_ddrc_rstn reset
+#if 0 /* Already in reset at power-up */
+	/* Assert the core_ddrc_rstn reset */
+	setbits_le32(MSCC_CPU_RESET,
+			     MSCC_M_CPU_RESET_MEM_RST);
+#endif
 
-	// After power-up:
-	// 1. Assert the resets (presetn, core_ddrc_rstn, aresetn_n)
-	// 2. Start the clocks (pclk, core_ddrc_core_clk, aclk_n)
-	// 3. Deassert presetn once the clocks are active and stable
-	// 4. Allow 10 cycles for synchronization of presetn to core_ddrc_core_clk and aclk domains and to permit
-	// initialization of end logic.
-	// 5. Initialize the registers
-	// 6. Deassert the resets (core_ddrc_rstn and aresetn_n)
+	/* After power-up:
+	 * 1. Assert the resets (presetn, core_ddrc_rstn, aresetn_n)
+	 * 2. Start the clocks (pclk, core_ddrc_core_clk, aclk_n)
+	 * 3. Deassert presetn once the clocks are active and stable
+	 * 4. Allow 10 cycles for synchronization of presetn to core_ddrc_core_clk and aclk domains and to permit
+	 * initialization of end logic.
+	 * 5. Initialize the registers
+	 * 6. Deassert the resets (core_ddrc_rstn and aresetn_n)
+	 */
 
-	// Assert resets
-	var = readl(MSCC_CPU_DDRCTRL_RST);
-	var |= MSCC_M_CPU_DDRCTRL_RST_DDRC_RST;
-	var |= MSCC_M_CPU_DDRCTRL_RST_DDR_AXI_RST;
-	var |= MSCC_M_CPU_DDRCTRL_RST_DDR_APB_RST;
-	var |= MSCC_M_CPU_DDRCTRL_RST_DDRPHY_CTL_RST;
-	var |= MSCC_M_CPU_DDRCTRL_RST_DDRPHY_APB_RST;
-	writel(var, MSCC_CPU_DDRCTRL_RST);
+	/* Assert resets */
+	setbits_le32(MSCC_CPU_DDRCTRL_RST,
+			     MSCC_M_CPU_DDRCTRL_RST_DDRC_RST |
+			     MSCC_M_CPU_DDRCTRL_RST_DDR_AXI_RST |
+			     MSCC_M_CPU_DDRCTRL_RST_DDR_APB_RST |
+			     MSCC_M_CPU_DDRCTRL_RST_DDRPHY_CTL_RST |
+			     MSCC_M_CPU_DDRCTRL_RST_DDRPHY_APB_RST);
 
-	// Start the clocks
-	var = readl(MSCC_CPU_DDRCTRL_CLK);
-	var |= MSCC_M_CPU_DDRCTRL_CLK_DDR_CLK_ENA;
-	var |= MSCC_M_CPU_DDRCTRL_CLK_DDR_AXI_CLK_ENA;
-	var |= MSCC_M_CPU_DDRCTRL_CLK_DDR_APB_CLK_ENA;
-	var |= MSCC_M_CPU_DDRCTRL_CLK_DDRPHY_CTL_CLK_ENA;
+	/* Start the clocks */
+	var = MSCC_M_CPU_DDRCTRL_CLK_DDR_CLK_ENA |
+		MSCC_M_CPU_DDRCTRL_CLK_DDR_AXI_CLK_ENA |
+		MSCC_M_CPU_DDRCTRL_CLK_DDR_APB_CLK_ENA |
+		MSCC_M_CPU_DDRCTRL_CLK_DDRPHY_CTL_CLK_ENA;
 #if !defined(CONFIG_TARGET_FIREANT_VELOCE)
 	var |= MSCC_M_CPU_DDRCTRL_CLK_DDRPHY_APB_CLK_ENA;
 #endif
-	writel(var, MSCC_CPU_DDRCTRL_CLK);
+	setbits_le32(MSCC_CPU_DDRCTRL_CLK, var);
 
-	// Deassert presetn once the clocks are active and stable
-	var = readl(MSCC_CPU_DDRCTRL_RST);
-	var &= ~MSCC_M_CPU_DDRCTRL_RST_DDRC_RST;    // Deassert the core_ddrc_rstn
-	var &= ~MSCC_M_CPU_DDRCTRL_RST_DDR_AXI_RST; // Deassert aresetn_0
-	var &= ~MSCC_M_CPU_DDRCTRL_RST_DDRPHY_CTL_RST; // Deassert the DDR MPHY reset
+	my_wait(5, 0x60);
+
+	/* Deassert presetn once the clocks are active and stable */
+	clrbits_le32(MSCC_CPU_DDRCTRL_RST,
+			     MSCC_M_CPU_DDRCTRL_RST_DDR_APB_RST);
+
+	/* Configure Memory Controller Register for DDR3/4 */
+	config_ddr34_memory_controller_reg();
+
+	my_wait(5, 0x61);
+
+	/* Deassert the core_ddrc_rstn reset */
+	clrbits_le32(MSCC_CPU_RESET,
+			     MSCC_M_CPU_RESET_MEM_RST);
+
+	/* Deassert the core_ddrc_rstn, Deassert aresetn_0, Deassert the DDR MPHY reset */
+	clrbits_le32(MSCC_CPU_DDRCTRL_RST,
 #if !defined(CONFIG_TARGET_FIREANT_VELOCE)
-	var &= ~MSCC_M_CPU_DDRCTRL_RST_DDRPHY_APB_RST; // Deassert the DDR MPHY APB reset
+			     /* Deassert the DDR MPHY APB reset */
+			     MSCC_M_CPU_DDRCTRL_RST_DDRPHY_APB_RST |
 #endif
-	writel(var, MSCC_CPU_DDRCTRL_RST);
-
-	config_ddr34_memory_controller_reg(); //## Configure Memory Controller Register for DDR3/4
-
-	my_wait(5, 6);
-
-	var = readl(MSCC_CPU_RESET);
-	var &= ~MSCC_M_CPU_RESET_MEM_RST;
-	writel(var, MSCC_CPU_RESET);               // ## Deassert the core_ddrc_rstn reset
+			     MSCC_M_CPU_DDRCTRL_RST_DDRC_RST |
+			     MSCC_M_CPU_DDRCTRL_RST_DDR_AXI_RST |
+			     MSCC_M_CPU_DDRCTRL_RST_DDRPHY_CTL_RST);
 
 	my_wait(5, 7);
 
@@ -827,22 +826,22 @@ static inline u8 DDR_initialization(void)
 	}
 #endif
 
-	var = readl(MSCC_DDR_UMCTL2_SWCTL);
-	var &= ~MSCC_M_DDR_UMCTL2_SWCTL_SW_DONE;
-	writel(var, MSCC_DDR_UMCTL2_SWCTL);
+	clrbits_le32(MSCC_DDR_UMCTL2_SWCTL,
+			     MSCC_M_DDR_UMCTL2_SWCTL_SW_DONE);
 
-	var2 = readl(MSCC_DDR_UMCTL2_DFIMISC);
+	setbits_le32(MSCC_DDR_UMCTL2_DFIMISC,
 #if defined(CONFIG_TARGET_FIREANT_VELOCE)
-	// DFI_INIT_START qualify the “DFI_FREQ_RATIO” signal.  On
-	// Veloce DDR4 DFI will drive DRAM clock. uMCTL2 (MC) and
-	// DDR4 multi-PHY do not support DFI_FREQ_RATIO signal.
-	var2 |= MSCC_M_DDR_UMCTL2_DFIMISC_DFI_INIT_START;
+			     // DFI_INIT_START qualify the
+			     // “DFI_FREQ_RATIO” signal.  On Veloce
+			     // DDR4 DFI will drive DRAM clock. uMCTL2
+			     // (MC) and DDR4 multi-PHY do not support
+			     // DFI_FREQ_RATIO signal.
+			     MSCC_M_DDR_UMCTL2_DFIMISC_DFI_INIT_START |
 #endif
-	var2 |= MSCC_M_DDR_UMCTL2_DFIMISC_DFI_INIT_COMPLETE_EN;
-	writel(var2, MSCC_DDR_UMCTL2_DFIMISC);
+			     MSCC_M_DDR_UMCTL2_DFIMISC_DFI_INIT_COMPLETE_EN);
 
-	var |= MSCC_M_DDR_UMCTL2_SWCTL_SW_DONE;
-	writel(var, MSCC_DDR_UMCTL2_SWCTL);
+	setbits_le32(MSCC_DDR_UMCTL2_SWCTL,
+			     MSCC_M_DDR_UMCTL2_SWCTL_SW_DONE);
 
 	// wait for SWSTAT.sw_done_ack to become '1'
 	u32 timeout = 100;
@@ -850,10 +849,10 @@ static inline u8 DDR_initialization(void)
 		var = MSCC_X_DDR_UMCTL2_SWSTAT_SW_DONE_ACK(readl(MSCC_DDR_UMCTL2_SWSTAT));
 		timeout -= 1;
 		if (var == 0)
-			my_wait(10, 9);
+			my_wait(10, 0x91);
 	} while (var == 0 && timeout > 0);
 	if (timeout == 0) {
-		my_print(TIMEOUT, 6);
+		my_print(TIMEOUT, 0x60);
 		return 0;
 	}
 
@@ -863,11 +862,11 @@ static inline u8 DDR_initialization(void)
 		var = MSCC_X_DDR_UMCTL2_DFISTAT_DFI_INIT_COMPLETE(readl(MSCC_DDR_UMCTL2_DFISTAT));
 		timeout -= 1;
 		if (var == 0) {
-			my_wait(10,9);
+			my_wait(10, 0x92);
 		}
 	} while (var == 0 && timeout > 0);
 	if (timeout == 0) {
-		my_print(TIMEOUT,6);
+		my_print(TIMEOUT, 0x61);
 		return 0;
 	}
 #endif
@@ -923,5 +922,21 @@ static inline u8 DDR_initialization(void)
 
 void ddr_setup(void)
 {
-	DDR_initialization();
+	int res = DDR_initialization();
+	printascii("ddr=");
+	printhex4(res);
+	printch('\r');
+	u32 i;
+	u32 *ptr = (void*) PHYS_DDR;
+	for (i = 0, ptr = (void*) PHYS_DDR; i < 100; i++, ptr++) {
+		*ptr = ~i;
+	}
+	for (i = 0, ptr = (void*) PHYS_DDR; i < 100; i++, ptr++) {
+		if (*ptr != ~i) {
+			printascii("BAD");
+			writel(0XDEADBEE0, MSCC_CPU_GPR(0));
+			return;
+		}
+	}
+	printascii("GOOD\r");
 }

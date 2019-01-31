@@ -169,19 +169,3 @@ config ARMV8_SECURE_BASE
 endif
 
 endif
-
-config ARMV8_PTE_ROM
-	bool "Allow PTE table to be stored in ROM"
-	default n
-	help
-	  Enable a data section in ".ptetable" to be aligned such
-	  that it can be used to set up and early TTBR such that the
-	  cache can be enabled before RAM is available.
-
-config ARMV8_PTE_ROM_ALIGNMENT
-	int "Alignment of PTE ROM table"
-	depends on ARMV8_PTE_ROM
-	default 4096
-	help
-	  The algnment of the ROM PTE tables. The ARMv8 architecture
-	  has aligment requirements for setting TTBR address.

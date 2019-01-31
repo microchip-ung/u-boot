@@ -1,31 +1,27 @@
 /* SPDX-License-Identifier: GPL-2.0 */
 /*
  * Special initialization for FireAnt SoC
- * - Establishes early TTB mapping
+ * - Does DDR init
  */
 
+.extern boot0
 
-#if defined(CONFIG_ARMV8_PTE_ROM)
-.extern early_mmu_setup
-.extern get_tcr
+	/* To be able to call "C" */
+	ldr	x0, =(BOOT0_SP_ADDR)
+	bic	sp, x0, #0xf	/* 16-byte alignment for ABI compliance */
 
-	/* Call get_tcr() */
-	mov     x2, #0x0
-	mov     x1, #0x0
-	/* Get currentel */
-	mrs     x0, currentel
-	lsr	w0, w0, #2
-	bl	get_tcr
+	/* Enable the "SRAM" / shared memory - MSCC_CPU_SUBCPU_SYS_CFG */
+        dmb     sy
+        mov     x0, #0x94
+        movk    x0, #0x6, lsl #32
+        mov     w1, #0x2
+        str     w1, [x0]
+        dmb     sy
+        mov     w1, #0x1
+        str     w1, [x0]
+        dmb     sy
 
-	/* Save return to x1 (2nd arg) */
-	mov	x1, x0
-
-	/* Get currentel */
-	mrs     x0, currentel
-	lsr	w0, w0, #2
-
-	bl	early_mmu_setup
-#endif
+	/* "C" early boot init */
+	bl	boot0
 
 	b	reset
-

@@ -1483,12 +1483,12 @@ config TARGET_LS1046AFRWY
 config TARGET_FIREANT
 	bool "Support MSCC FireAnt platform"
 	select ARM64
+	select ARMV8_SET_SMPEN
 	select DM
 	select DM_GPIO
 	select DM_SERIAL
 	select OF_CONTROL
 	select SYS_NS16550
-	select ARCH_EARLY_INIT_R
 	imply CMD_DM
 	  help
 	  Support for MSCC FireAnt reference board platform. It support
