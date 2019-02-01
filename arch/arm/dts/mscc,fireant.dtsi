@@ -41,12 +41,19 @@
 
 	};
 
-        ahb_clk: ahb-clk {
-		compatible = "fixed-clock";
-		#clock-cells = <0>;
-		clock-frequency = <208333333>;
+	clocks: clocks {
+		ahb_clk: ahb-clk {
+			compatible = "fixed-clock";
+			#clock-cells = <0>;
+			clock-frequency = <250000000>;
+		};
+		sys_clk: sys-clk {
+			compatible = "fixed-clock";
+			#clock-cells = <0>;
+			clock-frequency = <625000000>;
+		};
 	};
-	
+
 	ahb {
 		compatible = "simple-bus";
 		#address-cells = <2>;

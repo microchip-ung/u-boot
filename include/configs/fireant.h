@@ -8,7 +8,6 @@
 
 #include <linux/sizes.h>
 
-/* We need to set up the ROM TTB early */
 #define CONFIG_ENABLE_ARM_SOC_BOOT0_HOOK
 
 /* 32-bit register interface */
@@ -29,16 +28,15 @@
 #define PHYS_SDRAM_1_SIZE		 SZ_32M
 #else
 #define PHYS_DDR			0x700000000
-// NB: Veloce may have even larger (8Gb!?)
-#define PHYS_SDRAM_1_SIZE		SZ_2G
+// NB: Veloce has more memory, but starts thrashing > ??? Mb
+// Real target has 2/4 GiB
+#define PHYS_SDRAM_1_SIZE		SZ_256M
 #endif
 #define PHYS_PCIE_TARGET		0x900000000
 
-#define CONFIG_VERY_BIG_RAM
 #define PHYS_SDRAM_1                    PHYS_DDR
 #define CONFIG_SYS_SDRAM_BASE		PHYS_DDR
 #define CONFIG_SYS_LOAD_ADDR		CONFIG_SYS_SDRAM_BASE
-#define CONFIG_MAX_MEM_MAPPED		PHYS_SDRAM_1_SIZE
 
 #if defined(CONFIG_TARGET_FIREANT_FVP)
 #define PHYS_SRAM_ADDR			0x004000000
@@ -49,19 +47,23 @@
 #endif
 
 #define BOOT0_SP_ADDR			(PHYS_SRAM_ADDR + PHYS_SRAM_SIZE)
+#if defined(CONFIG_TARGET_FIREANT_FVP)
+#define CONFIG_SYS_INIT_SP_ADDR         BOOT0_SP_ADDR
+#else
 #define CONFIG_SYS_INIT_SP_ADDR         (PHYS_DDR + SZ_128M)
+#endif
 
 /* Size of malloc() pool */
 #define CONFIG_SYS_MALLOC_LEN		(CONFIG_ENV_SIZE + SZ_8M)
 
-//#define CONFIG_GICV3
+#define CONFIG_GICV3
 #ifdef CONFIG_GICV3
 #if defined(CONFIG_TARGET_FIREANT_FVP)
 #define GICD_BASE                       (0x2f000000)
 #define GICR_BASE                       (0x2f100000)
 #else
-#define GICD_BASE                       (0x600200000)
-#define GICR_BASE                       (0x600240000)
+#define GICD_BASE                       (0x600300000)
+#define GICR_BASE                       (0x600340000)
 #endif
 #endif
 

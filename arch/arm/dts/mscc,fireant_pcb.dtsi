@@ -25,6 +25,7 @@
 			compatible = "ns16550a";
 			reg = <6 0x00100000 0x20>;
 			clocks = <&ahb_clk>;
+			clock-frequency = <250000000>;
 			reg-io-width = <4>;
 			reg-shift = <2>;
 

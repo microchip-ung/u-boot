@@ -14,6 +14,7 @@
 #include <debug_uart.h>
 
 #include "mscc_fa_regs_devcpu_gcb.h"
+#include "mscc_fa_regs_cpu.h"
 
 #include "fa_helpers.h"
 
@@ -34,7 +35,9 @@ static struct mm_region fa_mem_map[] = {
 	}, {
 		.virt = PHYS_DDR,
 		.phys = PHYS_DDR,
-		.size = PHYS_SDRAM_1_SIZE,
+		//NB: Faster to set up pagetables with this size
+		.size = 4UL * SZ_1G,
+		//.size = PHYS_SDRAM_1_SIZE,
 		.attrs = PTE_BLOCK_MEMTYPE(MT_NORMAL) |
 			 PTE_BLOCK_INNER_SHARE
 	}, {
@@ -63,6 +66,7 @@ struct mm_region *mem_map = fa_mem_map;
 
 void reset_cpu(ulong ignore)
 {
+	writel(0XDEADBEE0, MSCC_CPU_GPR(0));
 }
 
 static inline void mscc_gpio_set_alternate(int gpio, int mode)
@@ -99,46 +103,21 @@ void board_debug_uart_init(void)
 
 int print_cpuinfo(void)
 {
-	printch('!');
 	printf("CPU:   ARM A53\n");
 	return 0;
 }
 
 int dram_init(void)
 {
-	printch('%');
-	debug("%s: gd %p, gd->ram_size = %p, 0x%08llux, gd->bd %p\n", __FUNCTION__,
-	      gd, &gd->ram_size, gd->ram_size, gd->bd);
+	debug("gd: %08lx, Ram size %08x\n", (unsigned long)gd, PHYS_SDRAM_1_SIZE);
 	gd->ram_size = PHYS_SDRAM_1_SIZE;
-	debug("%s: gd %p, gd->ram_size = %p, 0x%08llux, gd->bd %p\n", __FUNCTION__,
-	      gd, &gd->ram_size, gd->ram_size, gd->bd);
-	if (gd->ram_size != PHYS_SDRAM_1_SIZE) {
-		debug("*** %s: Unable to write at address %p\n", __FUNCTION__, &gd->ram_size);
-	}
-	debug("%s: gd %p, gd->ram_size = %p, 0x%08llux, gd->bd %p\n", __FUNCTION__,
-	      gd, &gd->ram_size, gd->ram_size, gd->bd);
-	return 0;
-}
-
-int dram_init_banksize(void)
-{
-	printch('+');
-	debug("%s: gd->bd %p, bi_dram[0].start %p, bi_dram[0].size 0x%08llux\n", __FUNCTION__,
-	      gd->bd, (void*) gd->bd->bi_dram[0].start, gd->bd->bi_dram[0].size);
-	gd->bd->bi_dram[0].start = PHYS_SDRAM_1;
-	gd->bd->bi_dram[0].size = PHYS_SDRAM_1_SIZE;
-	if (gd->bd->bi_dram[0].size != PHYS_SDRAM_1_SIZE) {
-		debug("*** %s: Unable to write at address %p\n", __FUNCTION__, &gd->bd->bi_dram[0].size);
-	}
-	debug("%s: gd->bd %p, bi_dram[0].start %p, bi_dram[0].size 0x%08llux\n", __FUNCTION__,
-	      gd->bd, (void*) gd->bd->bi_dram[0].start, gd->bd->bi_dram[0].size);
-
 	return 0;
 }
 
 int board_init(void)
 {
-	printch('/');
+	debug("Board init\n");
+
         /* LED setup */
 	if (IS_ENABLED(CONFIG_LED))
 		led_default_state();
@@ -167,14 +146,12 @@ int board_fit_config_name_match(const char *name)
 #if defined(CONFIG_DTB_RESELECT)
 static void do_board_detect(void)
 {
-	printch('&');
 	/* For now */
 	gd->board_type = BOARD_TYPE_PCB125;
 }
 
 int embedded_dtb_select(void)
 {
-	printch('~');
 	do_board_detect();
 	fdtdec_setup();
 
@@ -182,9 +159,61 @@ int embedded_dtb_select(void)
 }
 #endif
 
+#define EARLY_PGTABLE_SIZE 0x5000
+static inline void early_mmu_setup(void)
+{
+	unsigned int el = current_el();
+
+	gd->arch.tlb_addr = PHYS_SRAM_ADDR;
+	gd->arch.tlb_fillptr = gd->arch.tlb_addr;
+	gd->arch.tlb_size = EARLY_PGTABLE_SIZE;
+
+	/* Create early page tables */
+	setup_pgtables();
+
+	/* point TTBR to the new table */
+	set_ttbr_tcr_mair(el, gd->arch.tlb_addr,
+			  get_tcr(el, NULL, NULL) &
+			  ~(TCR_ORGN_MASK | TCR_IRGN_MASK),
+			  MEMORY_ATTRIBUTES);
+
+	set_sctlr(get_sctlr() | CR_M);
+}
+
+int arch_cpu_init(void)
+{
+	/*
+	 * This function is called before U-Boot relocates itself to speed up
+	 * on system running. It is not necessary to run if performance is not
+	 * critical. Skip if MMU is already enabled by SPL or other means.
+	 */
+	printch('C');
+	if (get_sctlr() & CR_M)
+		return 0;
+
+	printch('I');
+	icache_enable();
+	__asm_invalidate_dcache_all();
+	__asm_invalidate_tlb_all();
+	early_mmu_setup();
+	printch('i');
+	set_sctlr(get_sctlr() | CR_C);
+	printch('c');
+	return 0;
+}
+
+#if defined(CONFIG_ENABLE_ARM_SOC_BOOT0_HOOK)
 void boot0(void)
 {
 	debug_uart_init();
 	printch('#');
+#if !defined(CONFIG_TARGET_FIREANT_FVP)
 	ddr_setup();
+#endif
+#if defined(CONFIG_GICV3)
+	/* Release GIC reset */
+	clrbits_le32(MSCC_CPU_RESET,
+		     MSCC_M_CPU_RESET_GIC_RST);
+#endif
 }
+#endif
