@@ -3,15 +3,13 @@
  * Copyright (c) 2018 Microsemi Corporation
  */
 
-#define DEBUG
-
 #include <common.h>
 #include <asm/armv8/mmu.h>
 #include <asm/io.h>
-#include <fdtdec.h>
 #include <linux/sizes.h>
 #include <led.h>
 #include <debug_uart.h>
+#include <spi.h>
 
 #include "mscc_fa_regs_devcpu_gcb.h"
 #include "mscc_fa_regs_cpu.h"
@@ -32,6 +30,13 @@ static struct mm_region fa_mem_map[] = {
 		.size = 4UL * SZ_1G,
 		.attrs = PTE_BLOCK_MEMTYPE(MT_NORMAL) |
 			 PTE_BLOCK_INNER_SHARE
+	}, {
+		.virt = PHYS_SPI,
+		.phys = PHYS_SPI,
+		.size = 1UL * SZ_1G,
+		.attrs = PTE_BLOCK_MEMTYPE(MT_DEVICE_NGNRNE) |
+			 PTE_BLOCK_NON_SHARE |
+			 PTE_BLOCK_PXN | PTE_BLOCK_UXN
 	}, {
 		.virt = PHYS_DDR,
 		.phys = PHYS_DDR,
@@ -114,9 +119,44 @@ int dram_init(void)
 	return 0;
 }
 
+#if defined(CONFIG_DESIGNWARE_SPI)
+void external_cs_manage(struct udevice *dev, bool enable)
+{
+	u32 cs = spi_chip_select(dev);
+	/* IF_SI0_OWNER, select the owner of the SI interface
+	 * Encoding: 0: SI Slave
+	 *	     1: SI Boot Master
+	 *	     2: SI Master Controller
+	 */
+	writel(~BIT(cs), MSCC_DEVCPU_GCB_SPI_MASTER_SS0_MASK);
+	if (!enable) {
+		writel(MSCC_M_CPU_SW_MODE_SW_PIN_CTRL_MODE |
+		       MSCC_F_CPU_SW_MODE_SW_SPI_CS_OE(BIT(cs)) |
+		       MSCC_F_CPU_SW_MODE_SW_SPI_CS(BIT(cs)),
+		       MSCC_CPU_SW_MODE);
+		clrsetbits_le32(MSCC_CPU_GENERAL_CTRL,
+				MSCC_M_CPU_GENERAL_CTRL_IF_SI_OWNER,
+				MSCC_F_CPU_GENERAL_CTRL_IF_SI_OWNER(2));
+	} else {
+		writel(0, MSCC_CPU_SW_MODE);
+		clrsetbits_le32(MSCC_CPU_GENERAL_CTRL,
+				MSCC_M_CPU_GENERAL_CTRL_IF_SI_OWNER,
+				MSCC_F_CPU_GENERAL_CTRL_IF_SI_OWNER(1));
+	}
+}
+#endif
+
 int board_init(void)
 {
 	debug("Board init\n");
+
+#if defined(CONFIG_DESIGNWARE_SPI)
+	/* Prepare SPI controller to be used in master mode */
+	writel(0, MSCC_CPU_SW_MODE);
+	clrsetbits_le32(MSCC_CPU_GENERAL_CTRL,
+			MSCC_M_CPU_GENERAL_CTRL_IF_SI_OWNER,
+			MSCC_F_CPU_GENERAL_CTRL_IF_SI_OWNER(2));
+#endif
 
         /* LED setup */
 	if (IS_ENABLED(CONFIG_LED))
@@ -205,6 +245,13 @@ int arch_cpu_init(void)
 #if defined(CONFIG_ENABLE_ARM_SOC_BOOT0_HOOK)
 void boot0(void)
 {
+	/* Speed up Flash reads */
+        clrsetbits_le32(MSCC_CPU_SPI_MST_CFG,
+			MSCC_M_CPU_SPI_MST_CFG_CLK_DIV |
+			MSCC_M_CPU_SPI_MST_CFG_FAST_READ_ENA,
+			MSCC_F_CPU_SPI_MST_CFG_CLK_DIV(3) |
+			MSCC_F_CPU_SPI_MST_CFG_FAST_READ_ENA(1));
+
 	debug_uart_init();
 	printch('#');
 #if !defined(CONFIG_TARGET_FIREANT_FVP)

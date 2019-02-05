@@ -13,7 +13,7 @@
 /* 32-bit register interface */
 #define CONFIG_SYS_NS16550_MEM32
 
-#define CONFIG_ENV_SIZE                 SZ_256K
+#define CONFIG_ENV_SIZE                 SZ_64K
 
 #if defined(CONFIG_ENV_IS_IN_SPI_FLASH) && !defined(CONFIG_ENV_OFFSET)
 #define CONFIG_ENV_OFFSET               SZ_1M
@@ -55,6 +55,12 @@
 
 /* Size of malloc() pool */
 #define CONFIG_SYS_MALLOC_LEN		(CONFIG_ENV_SIZE + SZ_8M)
+
+#if defined(CONFIG_CMD_MEMTEST)
+/* Allow first 128M for memory test */
+#define CONFIG_SYS_MEMTEST_START	PHYS_DDR
+#define CONFIG_SYS_MEMTEST_END		(PHYS_DDR + SZ_128M)
+#endif
 
 #define CONFIG_GICV3
 #ifdef CONFIG_GICV3
