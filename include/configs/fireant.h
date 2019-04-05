@@ -8,7 +8,7 @@
 
 #include <linux/sizes.h>
 
-#define CONFIG_ENABLE_ARM_SOC_BOOT0_HOOK
+//#define CONFIG_ARMV8_SWITCH_TO_EL1
 
 /* 32-bit register interface */
 #define CONFIG_SYS_NS16550_MEM32
@@ -24,8 +24,8 @@
 #define PHYS_NAND			0x400000000
 #define PHYS_DEVICE_REG			0x600000000
 #if defined(CONFIG_TARGET_FIREANT_FVP)
-#define PHYS_DDR			 0x06000000
-#define PHYS_SDRAM_1_SIZE		 SZ_32M
+#define PHYS_DDR			 0x80000000
+#define PHYS_SDRAM_1_SIZE		 SZ_2G
 #else
 #define PHYS_DDR			0x700000000
 // NB: Veloce has more memory, but starts thrashing > ??? Mb
@@ -46,9 +46,8 @@
 #define PHYS_SRAM_SIZE			SZ_64K
 #endif
 
-#define BOOT0_SP_ADDR			(PHYS_SRAM_ADDR + PHYS_SRAM_SIZE)
 #if defined(CONFIG_TARGET_FIREANT_FVP)
-#define CONFIG_SYS_INIT_SP_ADDR         BOOT0_SP_ADDR
+#define CONFIG_SYS_INIT_SP_ADDR         (PHYS_SRAM_ADDR + PHYS_SRAM_SIZE)
 #else
 #define CONFIG_SYS_INIT_SP_ADDR         (PHYS_DDR + SZ_128M)
 #endif
@@ -74,9 +73,31 @@
 #endif
 
 #if defined(CONFIG_TARGET_FIREANT_FVP)
+#define COUNTER_FREQUENCY		(0x1800000)	/* 24MHz */
+#else
+#define COUNTER_FREQUENCY		(0x1800000)	/* ???MHz */
+#endif
+
+#if defined(CONFIG_TARGET_FIREANT_FVP)
 #define V2M_PA_CS3			0x1c000000
 #endif
 
 #define CONFIG_BOARD_TYPES
+
+#if !defined(CONFIG_TARGET_FIREANT_FVP)
+#define CONFIG_ENABLE_ARM_SOC_BOOT0_HOOK
+#define BOOT0_SP_ADDR			(PHYS_SRAM_ADDR + PHYS_SRAM_SIZE)
+#endif
+
+#if defined(CONFIG_TARGET_FIREANT_FVP)
+
+#define CONFIG_EXTRA_ENV_SETTINGS					\
+	"bootargs=console=ttyAMA0,115200 earlycon=pl011,0x1C090000,115200n8 root=/dev/ram0 rw rootfstype=squashfs loglevel=9\0"
+#else
+
+#define CONFIG_EXTRA_ENV_SETTINGS					\
+	"bootargs=console=ttyS0,115200 earlycon=ns16550a,0x600100000,115200n8 root=/dev/ram0 rw rootfstype=squashfs loglevel=9\0"
+
+#endif
 
 #endif	/* __INCL_INCLUDE_CONFIGS_FIREANT__ */

@@ -1484,6 +1484,8 @@ config TARGET_FIREANT
 	bool "Support MSCC FireAnt platform"
 	select ARM64
 	select ARMV8_SET_SMPEN
+	select ARMV8_MULTIENTRY
+	select ARMV8_SPIN_TABLE
 	select DM
 	select DM_GPIO
 	select DM_SERIAL
