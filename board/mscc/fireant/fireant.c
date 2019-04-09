@@ -25,24 +25,23 @@ enum {
 
 static struct mm_region fa_mem_map[] = {
 	{
-		.virt = 0x00000000UL, /* SPI/DDR mirror */
+#if defined(CONFIG_TARGET_FIREANT_FVP)
+		.virt = 0x00000000UL,
 		.phys = 0x00000000UL,
 		.size = 4UL * SZ_1G,
+		.attrs = PTE_BLOCK_MEMTYPE(MT_NORMAL) |
+			 PTE_BLOCK_INNER_SHARE
+	}, {
+#endif
+		.virt = PHYS_SDRAM_1,
+		.phys = PHYS_SDRAM_1,
+		.size = PHYS_SDRAM_1_SIZE,
 		.attrs = PTE_BLOCK_MEMTYPE(MT_NORMAL) |
 			 PTE_BLOCK_INNER_SHARE
 	}, {
 		.virt = PHYS_SPI,
 		.phys = PHYS_SPI,
 		.size = 1UL * SZ_1G,
-		.attrs = PTE_BLOCK_MEMTYPE(MT_DEVICE_NGNRNE) |
-			 PTE_BLOCK_NON_SHARE |
-			 PTE_BLOCK_PXN | PTE_BLOCK_UXN
-	}, {
-		.virt = PHYS_DDR,
-		.phys = PHYS_DDR,
-		//NB: Faster to set up pagetables with this size
-		.size = 4UL * SZ_1G,
-		//.size = PHYS_SDRAM_1_SIZE,
 		.attrs = PTE_BLOCK_MEMTYPE(MT_NORMAL) |
 			 PTE_BLOCK_INNER_SHARE
 	}, {
@@ -199,6 +198,8 @@ int embedded_dtb_select(void)
 }
 #endif
 
+#define EARLY_CACHE
+#if defined(EARLY_CACHE)
 #define EARLY_PGTABLE_SIZE 0x5000
 static inline void early_mmu_setup(void)
 {
@@ -219,6 +220,7 @@ static inline void early_mmu_setup(void)
 
 	set_sctlr(get_sctlr() | CR_M);
 }
+#endif
 
 int arch_cpu_init(void)
 {
@@ -228,6 +230,7 @@ int arch_cpu_init(void)
 	 * critical. Skip if MMU is already enabled by SPL or other means.
 	 */
 	printch('C');
+#if defined(EARLY_CACHE)
 	if (get_sctlr() & CR_M)
 		return 0;
 
@@ -239,6 +242,13 @@ int arch_cpu_init(void)
 	printch('i');
 	set_sctlr(get_sctlr() | CR_C);
 	printch('c');
+#endif
+
+	/* Mysterious CTX init...  */
+	writel(0, 0x600109008);	/* Low */
+	writel(0, 0x60010900C);	/* Hi */
+	writel(1, 0x600109000);	/* Enable */
+	printch('t');
 	return 0;
 }
 
@@ -252,11 +262,26 @@ void boot0(void)
 			MSCC_F_CPU_SPI_MST_CFG_CLK_DIV(3) |
 			MSCC_F_CPU_SPI_MST_CFG_FAST_READ_ENA(1));
 
+	/* Speed up instructions */
+	icache_enable();
+
 	debug_uart_init();
-	printch('#');
-#if !defined(CONFIG_TARGET_FIREANT_FVP)
+
+	printch('D');
 	ddr_setup();
-#endif
+
+	printch('#');
+	printhex8(*(u32*)PHYS_DDR);
+	/* Clear bootmode - DDR maps to 0x00000000 */
+	clrbits_le32(MSCC_CPU_GENERAL_CTRL, MSCC_M_CPU_GENERAL_CTRL_BOOT_MODE_ENA);
+	(void) readl(MSCC_CPU_GENERAL_CTRL); /* Must read back register */
+	printch(',');
+	printhex8(*(u32*)PHYS_DDR);
+
+	/* Reset directly to NOR */
+	writel((u32)PHYS_SPI, MSCC_CPU_CPU0_RVBAR_LSB);
+	writel((u32)(PHYS_SPI >> 32), MSCC_CPU_CPU0_RVBAR_MSB);
+
 #if defined(CONFIG_GICV3)
 	/* Release GIC reset */
 	clrbits_le32(MSCC_CPU_RESET,

@@ -920,6 +920,7 @@ static inline u8 DDR_initialization(void)
 	return 1;
 }
 
+#define DDR_BASE 0x700000000
 void ddr_setup(void)
 {
 	int res = DDR_initialization();
@@ -927,16 +928,19 @@ void ddr_setup(void)
 	printhex4(res);
 	printch('\r');
 	u32 i;
-	u32 *ptr = (void*) PHYS_DDR;
-	for (i = 0, ptr = (void*) PHYS_DDR; i < 100; i++, ptr++) {
+	u32 *ptr = (void*) DDR_BASE;
+	for (i = 0, ptr = (void*) DDR_BASE; i < 100; i++, ptr++) {
 		*ptr = ~i;
 	}
-	for (i = 0, ptr = (void*) PHYS_DDR; i < 100; i++, ptr++) {
+	for (i = 0, ptr = (void*) DDR_BASE; i < 100; i++, ptr++) {
 		if (*ptr != ~i) {
 			printascii("BAD");
 			writel(0XDEADBEE0, MSCC_CPU_GPR(0));
 			return;
 		}
+	}
+	for (i = 0, ptr = (void*) DDR_BASE; i < 100; i++, ptr++) {
+		*ptr = 0xBED0CAFE;
 	}
 	printascii("GOOD\r");
 }

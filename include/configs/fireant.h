@@ -27,7 +27,7 @@
 #define PHYS_DDR			 0x80000000
 #define PHYS_SDRAM_1_SIZE		 SZ_2G
 #else
-#define PHYS_DDR			0x700000000
+#define PHYS_DDR			 0x00000000
 // NB: Veloce has more memory, but starts thrashing > ??? Mb
 // Real target has 2/4 GiB
 #define PHYS_SDRAM_1_SIZE		SZ_256M
@@ -38,19 +38,7 @@
 #define CONFIG_SYS_SDRAM_BASE		PHYS_DDR
 #define CONFIG_SYS_LOAD_ADDR		CONFIG_SYS_SDRAM_BASE
 
-#if defined(CONFIG_TARGET_FIREANT_FVP)
-#define PHYS_SRAM_ADDR			0x004000000
-#define PHYS_SRAM_SIZE			SZ_256K
-#else
-#define PHYS_SRAM_ADDR			0x630000000
-#define PHYS_SRAM_SIZE			SZ_64K
-#endif
-
-#if defined(CONFIG_TARGET_FIREANT_FVP)
-#define CONFIG_SYS_INIT_SP_ADDR         (PHYS_SRAM_ADDR + PHYS_SRAM_SIZE)
-#else
 #define CONFIG_SYS_INIT_SP_ADDR         (PHYS_DDR + SZ_128M)
-#endif
 
 /* Size of malloc() pool */
 #define CONFIG_SYS_MALLOC_LEN		(CONFIG_ENV_SIZE + SZ_8M)
@@ -74,8 +62,10 @@
 
 #if defined(CONFIG_TARGET_FIREANT_FVP)
 #define COUNTER_FREQUENCY		(0x1800000)	/* 24MHz */
+#elif defined(CONFIG_TARGET_FIREANT_VELOCE)
+#define COUNTER_FREQUENCY		(70000)         /* 70KHz */
 #else
-#define COUNTER_FREQUENCY		(0x1800000)	/* ???MHz */
+#define COUNTER_FREQUENCY		(0xFA00000)	/* 250MHz */
 #endif
 
 #if defined(CONFIG_TARGET_FIREANT_FVP)
@@ -84,8 +74,13 @@
 
 #define CONFIG_BOARD_TYPES
 
-#if !defined(CONFIG_TARGET_FIREANT_FVP)
+#if defined(CONFIG_TARGET_FIREANT_FVP)
+#define PHYS_SRAM_ADDR			0x004000000
+#define PHYS_SRAM_SIZE			SZ_256K
+#else
 #define CONFIG_ENABLE_ARM_SOC_BOOT0_HOOK
+#define PHYS_SRAM_ADDR			0x630000000
+#define PHYS_SRAM_SIZE			SZ_64K
 #define BOOT0_SP_ADDR			(PHYS_SRAM_ADDR + PHYS_SRAM_SIZE)
 #endif
 
@@ -96,7 +91,15 @@
 #else
 
 #define CONFIG_EXTRA_ENV_SETTINGS					\
-	"bootargs=console=ttyS0,115200 earlycon=ns16550a,0x600100000,115200n8 root=/dev/ram0 rw rootfstype=squashfs loglevel=9\0"
+	"bootargs=console=ttyS0,115200 "				\
+	"earlycon=ns16550a,mmio32,0x600100000 "				\
+	"root=/dev/ram0 rw rootfstype=squashfs loglevel=9\0"		\
+	"loadaddr=0x00000000\0"                                         \
+	"spi_image_off=0x300100000\0"                                   \
+	"spi_image_len=0x000800000\0"                                   \
+	"spiboot=bootm ${spi_image_off}\0"				\
+	"bootcmd=run spiboot\0"						\
+	"bootdelay=2\0"
 
 #endif
 
