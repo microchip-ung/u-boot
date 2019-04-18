@@ -16,8 +16,8 @@
 #define CONFIG_ENV_SIZE                 SZ_64K
 
 #if defined(CONFIG_ENV_IS_IN_SPI_FLASH) && !defined(CONFIG_ENV_OFFSET)
-#define CONFIG_ENV_OFFSET               SZ_1M
-#define CONFIG_ENV_SECT_SIZE            SZ_256K
+#define CONFIG_ENV_OFFSET               (9 * SZ_1M)
+#define CONFIG_ENV_SECT_SIZE            CONFIG_ENV_SIZE
 #endif
 
 #define PHYS_SPI			0x300000000
@@ -62,8 +62,6 @@
 
 #if defined(CONFIG_TARGET_FIREANT_FVP)
 #define COUNTER_FREQUENCY		(0x1800000)	/* 24MHz */
-#elif defined(CONFIG_TARGET_FIREANT_VELOCE)
-#define COUNTER_FREQUENCY		(70000)         /* 70KHz */
 #else
 #define COUNTER_FREQUENCY		(0xFA00000)	/* 250MHz */
 #endif
@@ -78,28 +76,41 @@
 #define PHYS_SRAM_ADDR			0x004000000
 #define PHYS_SRAM_SIZE			SZ_256K
 #else
-#define CONFIG_ENABLE_ARM_SOC_BOOT0_HOOK
 #define PHYS_SRAM_ADDR			0x630000000
 #define PHYS_SRAM_SIZE			SZ_64K
+#define CONFIG_ENABLE_ARM_SOC_BOOT0_HOOK
 #define BOOT0_SP_ADDR			(PHYS_SRAM_ADDR + PHYS_SRAM_SIZE)
 #endif
 
 #if defined(CONFIG_TARGET_FIREANT_FVP)
 
 #define CONFIG_EXTRA_ENV_SETTINGS					\
-	"bootargs=console=ttyAMA0,115200 earlycon=pl011,0x1C090000,115200n8 root=/dev/ram0 rw rootfstype=squashfs loglevel=9\0"
+	"bootargs=console=ttyAMA0,115200 earlycon=pl011,0x1C090000,115200n8 " \
+	"root=/dev/ram0 rw rootfstype=squashfs loglevel=9\0"		\
+	"bootcmd=bootm 0x90000000\0"					\
+	"bootdelay=0.01\0"
 #else
 
+#if defined(CONFIG_MTDIDS_DEFAULT) && defined(CONFIG_MTDPARTS_DEFAULT)
+#define FIREANT_DEFAULT_MTD_ENV			      \
+	"mtdparts="CONFIG_MTDPARTS_DEFAULT"\0"	      \
+	"mtdids="CONFIG_MTDIDS_DEFAULT"\0"
+#else
+#define FIREANT_DEFAULT_MTD_ENV    /* Go away */
+#endif
+
 #define CONFIG_EXTRA_ENV_SETTINGS					\
-	"bootargs=console=ttyS0,115200 "				\
-	"earlycon=ns16550a,mmio32,0x600100000 "				\
-	"root=/dev/ram0 rw rootfstype=squashfs loglevel=9\0"		\
-	"loadaddr=0x00000000\0"                                         \
-	"spi_image_off=0x300100000\0"                                   \
-	"spi_image_len=0x000800000\0"                                   \
-	"spiboot=bootm ${spi_image_off}\0"				\
+	FIREANT_DEFAULT_MTD_ENV						\
+	"console=ttyS0,115200n8\0"					\
+	"rootargs=root=/dev/mtdblock2 rw rootfstype=squashfs\0"		\
+	"bootargs_extra=earlycon=ns16550a,mmio32,0x600100000,115200n8 loglevel=9\0" \
+	"setup=setenv bootargs console=${console} ${mtdparts} ${rootargs} ${bootargs_extra}\0" \
+	"loadaddr=0x00000000\0"						\
+	"spi_image_off=0x300100000\0"					\
+	"spi_image_len=0x000800000\0"					\
+	"spiboot=run setup; sf probe; mtdparts; bootm ${spi_image_off}\0" \
 	"bootcmd=run spiboot\0"						\
-	"bootdelay=2\0"
+	"bootdelay=0.01\0"
 
 #endif
 

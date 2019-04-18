@@ -42,6 +42,11 @@
 	};
 
 	clocks: clocks {
+		veloce_clk: veloce-clk {
+			compatible = "fixed-clock";
+			#clock-cells = <0>;
+			clock-frequency = <3686400>;
+		};
 		ahb_clk: ahb-clk {
 			compatible = "fixed-clock";
 			#clock-cells = <0>;

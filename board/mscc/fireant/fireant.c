@@ -26,9 +26,9 @@ enum {
 static struct mm_region fa_mem_map[] = {
 	{
 #if defined(CONFIG_TARGET_FIREANT_FVP)
-		.virt = 0x00000000UL,
-		.phys = 0x00000000UL,
-		.size = 4UL * SZ_1G,
+		.virt = PHYS_SRAM_ADDR,
+		.phys = PHYS_SRAM_ADDR,
+		.size = PHYS_SRAM_SIZE,
 		.attrs = PTE_BLOCK_MEMTYPE(MT_NORMAL) |
 			 PTE_BLOCK_INNER_SHARE
 	}, {
@@ -244,11 +244,13 @@ int arch_cpu_init(void)
 	printch('c');
 #endif
 
+#if !defined(CONFIG_TARGET_FIREANT_FVP)
 	/* Mysterious CTX init...  */
 	writel(0, 0x600109008);	/* Low */
 	writel(0, 0x60010900C);	/* Hi */
 	writel(1, 0x600109000);	/* Enable */
 	printch('t');
+#endif
 	return 0;
 }
 
@@ -282,10 +284,7 @@ void boot0(void)
 	writel((u32)PHYS_SPI, MSCC_CPU_CPU0_RVBAR_LSB);
 	writel((u32)(PHYS_SPI >> 32), MSCC_CPU_CPU0_RVBAR_MSB);
 
-#if defined(CONFIG_GICV3)
 	/* Release GIC reset */
-	clrbits_le32(MSCC_CPU_RESET,
-		     MSCC_M_CPU_RESET_GIC_RST);
-#endif
+	clrbits_le32(MSCC_CPU_RESET, MSCC_M_CPU_RESET_GIC_RST);
 }
 #endif
