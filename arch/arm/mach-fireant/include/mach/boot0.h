@@ -6,10 +6,20 @@
 
 .extern boot0
 
-	/* To be able to call "C" */
+#ifdef CONFIG_ARMV8_MULTIENTRY
+	branch_if_master x0, x1, 2f
+	/* Secondary: Already in RAM, relocated. Just goto reset. */
+	b	reset
+2:
+#endif
+
+	/* Establish stack to be able to call "C" */
 	ldr	x0, =(BOOT0_SP_ADDR)
 	bic	sp, x0, #0xf	/* 16-byte alignment for ABI compliance */
 
+	/* Execute out of Flash absolute address directly such we can
+	 * remap DDR region to address zero.
+	 */
 	ldr	x0, =rom_abs_addr
 	ldr	x0, [x0]
 	br	x0

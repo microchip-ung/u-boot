@@ -8,6 +8,10 @@
 
 #include <linux/sizes.h>
 
+#if defined(CONFIG_ARMV8_MULTIENTRY)
+#define CONFIG_ARCH_MISC_INIT	/* Enabling 2nd core */
+#endif
+
 //#define CONFIG_ARMV8_SWITCH_TO_EL1
 
 /* 32-bit register interface */
@@ -103,7 +107,7 @@
 	FIREANT_DEFAULT_MTD_ENV						\
 	"console=ttyS0,115200n8\0"					\
 	"rootargs=root=/dev/mtdblock2 rw rootfstype=squashfs\0"		\
-	"bootargs_extra=earlycon=ns16550a,mmio32,0x600100000,115200n8 loglevel=9\0" \
+	"bootargs_extra=earlycon=ns16550a,mmio32,0x600100000 loglevel=9\0" \
 	"setup=setenv bootargs console=${console} ${mtdparts} ${rootargs} ${bootargs_extra}\0" \
 	"loadaddr=0x00000000\0"						\
 	"spi_image_off=0x300100000\0"					\

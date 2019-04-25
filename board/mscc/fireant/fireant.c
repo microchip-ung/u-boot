@@ -10,6 +10,7 @@
 #include <led.h>
 #include <debug_uart.h>
 #include <spi.h>
+#include <asm/sections.h>
 
 #include "mscc_fa_regs_devcpu_gcb.h"
 #include "mscc_fa_regs_cpu.h"
@@ -117,6 +118,23 @@ int dram_init(void)
 	gd->ram_size = PHYS_SDRAM_1_SIZE;
 	return 0;
 }
+
+#if defined(CONFIG_ARCH_MISC_INIT)
+int arch_misc_init(void)
+{
+#if defined(CONFIG_ARMV8_MULTIENTRY)
+	u64 r_start = (u64) _start;
+	debug("Enable CPU1: Start at 0x%08llx\n", r_start);
+	writel((u32) ((r_start >> 0) >> 2), MSCC_CPU_CPU1_RVBAR_LSB);
+	writel((u32) ((r_start >> 32) >> 2), MSCC_CPU_CPU1_RVBAR_MSB);
+	debug("Reset vector: 0x%08x:0x%08x\n",
+	      readl(MSCC_CPU_CPU1_RVBAR_MSB),
+	      readl(MSCC_CPU_CPU1_RVBAR_LSB));
+	clrbits_le32(MSCC_CPU_RESET, MSCC_M_CPU_RESET_CPU_CORE_1_COLD_RST);
+#endif
+	return 0;
+}
+#endif
 
 #if defined(CONFIG_DESIGNWARE_SPI)
 void external_cs_manage(struct udevice *dev, bool enable)
