@@ -3,8 +3,7 @@
  * Microsemi SoCs pinctrl driver
  *
  * Author: <lars.povlsen@microchip.com>
- * License: Dual MIT/GPL
- * Copyright (c) 2018 Microchip Corporation
+ * Copyright (c) 2018 Microsemi Corporation
  */
 
 #include <common.h>
@@ -247,13 +246,27 @@ static struct driver fireant_gpio_driver = {
 	.ops	= &mscc_gpio_ops,
 };
 
+static const unsigned long fireant_gpios[] = {
+	[MSCC_GPIO_OUT_SET] = 0x00,
+	[MSCC_GPIO_OUT_CLR] = 0x08,
+	[MSCC_GPIO_OUT] = 0x10,
+	[MSCC_GPIO_IN] = 0x18,
+	[MSCC_GPIO_OE] = 0x20,
+	[MSCC_GPIO_INTR] = 0x28,
+	[MSCC_GPIO_INTR_ENA] = 0x30,
+	[MSCC_GPIO_INTR_IDENT] = 0x38,
+	[MSCC_GPIO_ALT0] = 0x40,
+	[MSCC_GPIO_ALT1] = 0x48,
+};
+
 int fireant_pinctrl_probe(struct udevice *dev)
 {
 	int ret;
 
 	ret = mscc_pinctrl_probe(dev, FUNC_MAX, fireant_pins,
 				 ARRAY_SIZE(fireant_pins),
-				 fireant_function_names);
+				 fireant_function_names,
+				 fireant_gpios);
 
 	if (ret)
 		return ret;

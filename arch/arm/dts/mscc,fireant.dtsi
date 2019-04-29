@@ -42,16 +42,19 @@
 	};
 
 	clocks: clocks {
+
 		veloce_clk: veloce-clk {
 			compatible = "fixed-clock";
 			#clock-cells = <0>;
 			clock-frequency = <3686400>;
 		};
+
 		ahb_clk: ahb-clk {
 			compatible = "fixed-clock";
 			#clock-cells = <0>;
 			clock-frequency = <250000000>;
 		};
+
 		sys_clk: sys-clk {
 			compatible = "fixed-clock";
 			#clock-cells = <0>;
@@ -118,6 +121,16 @@
 			};
 		};
 
-
+                sgpio: gpio@61101036c {
+			compatible = "mscc,ocelot-sgpio";
+			status = "disabled";
+			clocks = <&sys_clk>;
+			pinctrl-0 = <&sgpio_pins>;
+			pinctrl-names = "default";
+			reg = <0x6 0x1101036c 0x100>;
+			gpio-controller;
+			#gpio-cells = <2>;
+			gpio-ranges = <&sgpio 0 0 64>;
+		};
 	};
 };

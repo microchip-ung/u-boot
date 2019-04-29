@@ -21,29 +21,6 @@
 #include <linux/io.h>
 #include "mscc-common.h"
 
-#if defined(CONFIG_SOC_JR2) || defined(CONFIG_SOC_SERVALT) || defined(CONFIG_TARGET_FIREANT)
-#define MSCC_GPIO_OUT_SET	0x00
-#define MSCC_GPIO_OUT_CLR	0x08
-#define MSCC_GPIO_OUT		0x10
-#define MSCC_GPIO_IN		0x18
-#define MSCC_GPIO_OE		0x20
-#define MSCC_GPIO_INTR		0x28
-#define MSCC_GPIO_INTR_ENA	0x30
-#define MSCC_GPIO_INTR_IDENT	0x38
-#define MSCC_GPIO_ALT0		0x40
-#define MSCC_GPIO_ALT1		0x48
-#else
-#define MSCC_GPIO_OUT_SET	0x0
-#define MSCC_GPIO_OUT_CLR	0x4
-#define MSCC_GPIO_OUT		0x8
-#define MSCC_GPIO_IN		0xc
-#define MSCC_GPIO_OE		0x10
-#define MSCC_GPIO_INTR		0x14
-#define MSCC_GPIO_INTR_ENA	0x18
-#define MSCC_GPIO_INTR_IDENT	0x1c
-#define MSCC_GPIO_ALT0		0x20
-#endif
-
 static void mscc_writel(unsigned int offset, void *addr)
 {
 	if (offset < 32)
@@ -277,11 +254,8 @@ int mscc_pinctrl_probe(struct udevice *dev, int num_func,
 		       const unsigned long *mscc_gpios)
 {
 	struct mscc_pinctrl *priv = dev_get_priv(dev);
-	int ret;
 
-	priv->regs = dev_remap_addr(dev);
-	if (!priv->regs)
-		return -EINVAL;
+	priv->regs = (void __iomem *)dev_read_addr(dev);
 
 	priv->func = devm_kzalloc(dev, num_func * sizeof(struct mscc_pmx_func),
 				  GFP_KERNEL);
@@ -290,7 +264,6 @@ int mscc_pinctrl_probe(struct udevice *dev, int num_func,
 	priv->num_pins = num_pins;
 	priv->function_names = function_names;
 	priv->mscc_gpios = mscc_gpios;
-	ret = mscc_pinctrl_register(dev, priv);
 
-	return ret;
+	return mscc_pinctrl_register(dev, priv);
 }
