@@ -73,6 +73,19 @@ void vcoreiii_tlb_init(void)
 
 	/* Enable caches by clearing the bit ERL, which is set on reset */
 	write_c0_status(read_c0_status() & ~BIT(2));
+
+#ifndef CONFIG_SOC_LUTON
+	/*
+	 * Reset switch but protect the core, just to be sure we start
+	 * with a clean configuration
+	 */
+	writel(ICPU_RESET_CORE_RST_PROTECT, BASE_CFG + ICPU_RESET);
+	asm volatile ("" : : : "memory");
+	writel(PERF_SOFT_RST_SOFT_CHIP_RST, BASE_DEVCPU_GCB + PERF_SOFT_RST);
+	while(readl(BASE_DEVCPU_GCB + PERF_SOFT_RST) &
+	      PERF_SOFT_RST_SOFT_CHIP_RST)
+	    ;
+#endif
 #endif /* CONFIG_SYS_TEXT_BASE */
 }
 
