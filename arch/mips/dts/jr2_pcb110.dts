@@ -60,17 +60,17 @@
 
 &sgpio {
 	status = "okay";
-	sgpio-ports = <0x00ffffff>;
+	mscc,sgpio-ports = <0x00ffffff>;
 };
 
 &sgpio1 {
 	status = "okay";
-	sgpio-ports = <0x00ff0000>;
+	mscc,sgpio-ports = <0x00ff0000>;
 };
 
 &sgpio2 {
 	status = "okay";
-	sgpio-ports = <0x3f00ffff>;
+	mscc,sgpio-ports = <0x3f00ffff>;
 	gpio-ranges = <&sgpio2 0 0 96>;
 };
 
