@@ -76,6 +76,13 @@ static int bootmfi_parse(ulong ld, bootm_headers_t *image)
 		image->os.image_start = (ulong)tlvdata;
 		image->os.image_len = tlv.data_len;
 	}
+	tlvdata = mscc_vimage_find_tlv(fw, &tlv, MSCC_STAGE1_TLV_FDT);
+	if (tlvdata) {
+		dump_tlv(tlv, tlvdata);
+		debug("Found FDT len=%d\n", tlv.data_len);
+		image->ft_addr = (void*) tlvdata;
+		image->ft_len = tlv.data_len;
+	}
 
 	tlvdata = mscc_vimage_find_tlv(fw, &tlv, MSCC_STAGE1_TLV_INITRD);
 	if (tlvdata)

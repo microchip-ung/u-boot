@@ -22,6 +22,7 @@ typedef enum {
     MSCC_STAGE1_TLV_METADATA,
     MSCC_STAGE1_TLV_LICENSES,
     MSCC_STAGE1_TLV_STAGE2,
+    MSCC_STAGE1_TLV_FDT,
 } mscc_firmware_image_stage1_tlv_t;
 
 /* Signature types */
