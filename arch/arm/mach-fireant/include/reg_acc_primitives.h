@@ -1,15 +1,74 @@
 #ifndef _REG_ACC_PRIMITIVES
 #define _REG_ACC_PRIMITIVES
 
+#if !defined(__UBOOT__)
+typedef enum {
+    WAIT_START = 0x1,
+    WAIT_FINISH,
+    TIMEOUT,
+    ERROR_MSG,
+    SUCCESS,
+} MSG_CODE;
+#else
+#define WAIT_START	"start"
+#define WAIT_FINISH	"finish"
+#define TIMEOUT		"timeout"
+#define ERROR_MSG	"error"
+#define SUCCESS		"sucess"
+#endif
+
+#if !defined(__UBOOT__)
+static inline void my_print(const MSG_CODE val, const uint16_t msg)
+{
+	wr_reg(CPU, CPU_REGS, GPR(0), ((val << 16) | msg));
+}
+#else
+static inline void my_print(const char *what, const uint16_t msg)
+{
+#if 0
+	printascii("print:");
+	printascii(what);
+	printch(',');
+	printhex4(msg);
+	printch('\n');
+#endif
+}
+#endif
+
+#if !defined(__UBOOT__)
+inline void barrier()
+{
+  asm volatile("dsb sy");
+  asm volatile("isb sy");
+}
+#endif
+
 static inline u32 reg_read(void * addr)
 {
-	return readl(addr);
+	u32 val = readl(addr);
+#if 0
+	printch('R');
+	printhex2(((u64)addr) >> 32);
+	printhex8((ulong) addr);
+	printch('=');
+	printhex8(val);
+	printch('\n');
+#endif
+	return val;
 }
 
 static inline void reg_write(u32 val, void * addr)
 {
 	writel(val, addr);
 	dmb();
+#if 0
+	printch('W');
+	printhex2(((u64)addr) >> 32);
+	printhex8((ulong) addr);
+	printch(',');
+	printhex8(val);
+	printch('\n');
+#endif
 }
 
 // Macros used to make code easier to maintain and read

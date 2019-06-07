@@ -6,21 +6,15 @@
 #include <asm/io.h>
 #include <debug_uart.h>
 
-#include "ddr4_config.h"
+#include "ddr.h"
+
 #define VTSS_IOREG(t,o)      ((void*)(VTSS_IOADDR(t,o)))
 #include "vtss_fireant_regs_ddr_umctl2.h"
 #include "vtss_fireant_regs_ddr_phy.h"
 #include "vtss_fireant_regs_cpu.h"
-#include "tc_defines.h"
+#include "vtss_fireant_regs_clkgen.h"
+
 #include "reg_acc_primitives.h"
-
-#ifndef data_training
-#define data_training 0
-#endif
-
-#ifndef init_by_pub
-#define init_by_pub 0
-#endif
 
 #define ROUND_VAL(x) ((uint32_t)((x)+0.5))
 #define FLOOR_VAL(x) ((uint32_t)(x))
@@ -33,27 +27,6 @@ inline static uint32_t DATA_training(void);
 inline static void config_PHY_initialization_reg(void);
 inline static void config_DRAMinit_and_DATAtraining_reg(void);
 inline static void config_ddr34_memory_controller_reg(void);
-
-typedef enum {
-    WAIT_START = 0x1,
-    WAIT_FINISH,
-    TIMEOUT,
-    ERROR_MSG,
-    SUCCESS,
-} MSG_CODE;
-
-static inline void my_print(const MSG_CODE val, const uint16_t msg)
-{
-    wr_reg(CPU, CPU_REGS, GPR(0), ((val << 16) | msg));
-}
-
-#if !defined(__UBOOT__)
-inline void barrier()
-{
-  asm volatile("dsb sy");
-  asm volatile("isb sy");
-}
-#endif
 
 #define CPU_CLK_NS 1
 
@@ -87,6 +60,11 @@ uint8_t DDR_initialization(void) {
   if (_DDR_DUMMY) {
     return 1;
   } else {
+    // Set DDR clock frequency
+    if(params_dfi_clk_period == 2.0) {
+        wr_fld_r_r (CLKGEN, LCPLL1, LCPLL1_DDR_CLK_CFG, DDR_CLK_DIV, 5);
+        my_wait(1000,0xFF);
+    }
     
     // After power-up:
     // 1. Assert the resets (presetn, core_ddrc_rstn, aresetn_n)
@@ -138,7 +116,7 @@ uint8_t DDR_initialization(void) {
 
     my_wait(100,0xA4);
 
-    if (!_DDR_EMU) {
+    if (params_PHY_init) {
 
       config_PHY_initialization_reg();              // ## Configure PUB/PHY register for initialization
 
@@ -164,7 +142,7 @@ uint8_t DDR_initialization(void) {
 
     var = wr_fld_r_s (      DDR_UMCTL2, UMCTL2_REGS, SWCTL,   SW_DONE,              0  );
     wr_reg           (      DDR_UMCTL2, UMCTL2_REGS, SWCTL,                         var);
-    if (_DDR_EMU) {
+    if (!params_PHY_init) {
       wr_fld_r_r       (      DDR_UMCTL2, UMCTL2_REGS, DFIMISC, DFI_INIT_START,       1  );
     }
     wr_fld_r_r       (      DDR_UMCTL2, UMCTL2_REGS, DFIMISC, DFI_INIT_COMPLETE_EN, 1  );
@@ -193,7 +171,7 @@ uint8_t DDR_initialization(void) {
     }
     
     //################ DATA training  ###########################
-    if (!_DDR_EMU) {
+    if (params_PHY_init) {
       if (data_training) {
 
           wr_fld_r_r ( DDR_UMCTL2, UMCTL2_REGS, RFSHCTL3, DIS_AUTO_REFRESH,     1);
@@ -357,11 +335,11 @@ inline static void config_PHY_initialization_reg(void)
   wr_fld_r_r ( DDR_PHY, DWC_DDRPHY_PUB, PGCR1, IODDRM, 0x01);
   wr_fld_r_r ( DDR_PHY, DWC_DDRPHY_PUB, PGCR2, TREFPRD, ROUND_VAL(params_tRASc_max - 400));
 
-  var = wr_fld_r_s (      DDR_PHY, DWC_DDRPHY_PUB, PTR0, TPLLGS, 25);
-  wr_fld_s_r       ( var, DDR_PHY, DWC_DDRPHY_PUB, PTR0, TPLLPD, 7 );
+  var = wr_fld_r_s (      DDR_PHY, DWC_DDRPHY_PUB, PTR0, TPLLGS, params_tpllgs);
+  wr_fld_s_r       ( var, DDR_PHY, DWC_DDRPHY_PUB, PTR0, TPLLPD, params_tpllpd );
   
-  var = wr_fld_r_s (      DDR_PHY, DWC_DDRPHY_PUB, PTR1, TPLLLOCK, 110);
-  wr_fld_s_r       ( var, DDR_PHY, DWC_DDRPHY_PUB, PTR1, TPLLRST,  57 );  
+  var = wr_fld_r_s (      DDR_PHY, DWC_DDRPHY_PUB, PTR1, TPLLLOCK, params_tplllock);
+  wr_fld_s_r       ( var, DDR_PHY, DWC_DDRPHY_PUB, PTR1, TPLLRST,  params_tpllrst );  
 
   //## FIX ME : FIXED PGWAIT = 7 for ctl_clk > 467 MHz
   wr_fld_r_r ( DDR_PHY, DWC_DDRPHY_PUB, ZQCR, PGWAIT, 7);
@@ -419,11 +397,11 @@ inline static void config_DRAMinit_and_DATAtraining_reg (void)
     wr_fld_s_r       ( var, DDR_PHY, DWC_DDRPHY_PUB, DTPR5, TRC,  params_tRCc ); 
   
     // ## PHY timing register
-    var = wr_fld_r_s (      DDR_PHY, DWC_DDRPHY_PUB, PTR3, TDINIT0, params_wait_init );
+    var = wr_fld_r_s (      DDR_PHY, DWC_DDRPHY_PUB, PTR3, TDINIT0, params_tdinit0  );
     wr_fld_s_r       ( var, DDR_PHY, DWC_DDRPHY_PUB, PTR3, TDINIT1, params_tXS_tRFCc);
 
-    var = wr_fld_r_s (      DDR_PHY, DWC_DDRPHY_PUB, PTR4, TDINIT2, params_wait_reset);
-    wr_fld_s_r       ( var, DDR_PHY, DWC_DDRPHY_PUB, PTR4, TDINIT3, params_tZQinitc  );
+    var = wr_fld_r_s (      DDR_PHY, DWC_DDRPHY_PUB, PTR4, TDINIT2, params_tdinit2 );
+    wr_fld_s_r       ( var, DDR_PHY, DWC_DDRPHY_PUB, PTR4, TDINIT3, params_tZQinitc);
   
 
     // ## DATX8 command configuration register
@@ -480,28 +458,13 @@ inline static void config_ddr34_memory_controller_reg(void)
     var = wr_fld_r_s (      DDR_UMCTL2, UMCTL2_REGS, MSTR, DDR3,          0                   );
     var = wr_fld_s_s ( var, DDR_UMCTL2, UMCTL2_REGS, MSTR, DDR4,          1                   );
     var = wr_fld_s_s ( var, DDR_UMCTL2, UMCTL2_REGS, MSTR, ACTIVE_RANKS,  params_active_ranks );
-    // Selecting x8 device for Veloce Emulator platform
-    if (_DDR_EMU) {
-      wr_fld_s_r       ( var, DDR_UMCTL2, UMCTL2_REGS, MSTR, DEVICE_CONFIG, 0x1                 );
-    } else {
-      wr_fld_s_r       ( var, DDR_UMCTL2, UMCTL2_REGS, MSTR, DEVICE_CONFIG, params_device_config);
-    }
+    wr_fld_s_r       ( var, DDR_UMCTL2, UMCTL2_REGS, MSTR, DEVICE_CONFIG, params_device_config);
 
     // ###### DDR3/4 INIT register ########################
-    // Configuring a smaller value as Veloce DDR4 SM doesn't support initilization sequence
-    if (_DDR_EMU) {
-      var = wr_fld_r_s (      DDR_UMCTL2, UMCTL2_REGS, INIT0, PRE_CKE_X1024,  0x2           );
-    } else {
-      var = wr_fld_r_s (      DDR_UMCTL2, UMCTL2_REGS, INIT0, PRE_CKE_X1024,  params_wait_init);
-    }
-    wr_fld_s_r       ( var, DDR_UMCTL2, UMCTL2_REGS, INIT0, POST_CKE_X1024, 0x2             );
+    var = wr_fld_r_s (      DDR_UMCTL2, UMCTL2_REGS, INIT0, PRE_CKE_X1024,  params_pre_cke_x1024);
+    wr_fld_s_r       ( var, DDR_UMCTL2, UMCTL2_REGS, INIT0, POST_CKE_X1024, params_post_cke_x1024);
     
-    // Configuring a smaller value as Veloce DDR4 SM doesn't support initilization sequence
-    if (_DDR_EMU) {
-      wr_fld_r_r ( DDR_UMCTL2, UMCTL2_REGS, INIT1, DRAM_RSTN_X1024, 0x2              );
-    } else {
-      wr_fld_r_r ( DDR_UMCTL2, UMCTL2_REGS, INIT1, DRAM_RSTN_X1024, params_wait_reset);
-    }
+    wr_fld_r_r ( DDR_UMCTL2, UMCTL2_REGS, INIT1, DRAM_RSTN_X1024, params_dram_rstn_x1024);
 
     var = wr_fld_r_s (      DDR_UMCTL2, UMCTL2_REGS, INIT3, MR,  params_reg_ddrc_mr );
     wr_fld_s_r       ( var, DDR_UMCTL2, UMCTL2_REGS, INIT3, EMR, params_reg_ddrc_emr);
@@ -565,12 +528,8 @@ inline static void config_ddr34_memory_controller_reg(void)
     }
     var = wr_fld_r_s (      DDR_UMCTL2, UMCTL2_REGS, DRAMTMG0, WR2PRE,    wr2pre              );
 
-    // Changed the value of t_faw timing parameter for x8 device (tFAW_1Kc = 21000/800 = 26.25 tCk)
-    if (_DDR_EMU) {
-    var = wr_fld_s_s ( var, DDR_UMCTL2, UMCTL2_REGS, DRAMTMG0, T_FAW,     CEIL_VAL(27 / 2.0));
-    } else {
+ 
     var = wr_fld_s_s ( var, DDR_UMCTL2, UMCTL2_REGS, DRAMTMG0, T_FAW,     CEIL_VAL(params_tFAWc / 2.0));
-    }
     var = wr_fld_s_s ( var, DDR_UMCTL2, UMCTL2_REGS, DRAMTMG0, T_RAS_MIN, FLOOR_VAL(params_tRASc_min / 2.0));  
     wr_fld_s_r       ( var, DDR_UMCTL2, UMCTL2_REGS, DRAMTMG0, T_RAS_MAX, FLOOR_VAL((params_tRASc_max -1) / (2.0*1024)));
 
@@ -602,19 +561,12 @@ inline static void config_ddr34_memory_controller_reg(void)
     var = wr_fld_s_s ( var, DDR_UMCTL2, UMCTL2_REGS, DRAMTMG5, T_CKESR, CEIL_VAL((params_tCKEc + 1) / 2.0)); 
     wr_fld_s_r       ( var, DDR_UMCTL2, UMCTL2_REGS, DRAMTMG5, T_CKE,   CEIL_VAL(params_tCKEc / 2.0));    
     
-    // Updating value of params_tXS_tRFC4c from 170000 ps to 100000 ps for SDRAM device with Density = 2Gb (100000 / 800 = 125 nCK)
-    // Updating value of params_tXS_tRFCc from 360000 to 170000 ps for SDRAM device with density = 2 Gb (170000 / 800 = 213 nCK)
-    if (_DDR_EMU) {
-      var = wr_fld_r_s (      DDR_UMCTL2, UMCTL2_REGS, DRAMTMG8, T_XS_FAST_X32,  CEIL_VAL(125 / (2.0 * 32)) + 1      );
-      var = wr_fld_s_s ( var, DDR_UMCTL2, UMCTL2_REGS, DRAMTMG8, T_XS_ABORT_X32, CEIL_VAL(125 / (2.0 * 32))          );
-      var = wr_fld_s_s ( var, DDR_UMCTL2, UMCTL2_REGS, DRAMTMG8, T_XS_DLL_X32,   CEIL_VAL(params_tDLLKc / (2.0 * 32)));
-      wr_fld_s_r       ( var, DDR_UMCTL2, UMCTL2_REGS, DRAMTMG8, T_XS_X32,       CEIL_VAL(213 / (2.0 * 32))          );
-    } else {
-      var = wr_fld_r_s (      DDR_UMCTL2, UMCTL2_REGS, DRAMTMG8, T_XS_FAST_X32,  CEIL_VAL(params_tXS_tRFC4c / (2.0 * 32)) + 1);
-      var = wr_fld_s_s ( var, DDR_UMCTL2, UMCTL2_REGS, DRAMTMG8, T_XS_ABORT_X32, CEIL_VAL(params_tXS_tRFC4c / (2.0 * 32)));
-      var = wr_fld_s_s ( var, DDR_UMCTL2, UMCTL2_REGS, DRAMTMG8, T_XS_DLL_X32,   CEIL_VAL(params_tDLLKc / (2.0 * 32))    );
-      wr_fld_s_r       ( var, DDR_UMCTL2, UMCTL2_REGS, DRAMTMG8, T_XS_X32,       CEIL_VAL(params_tXS_tRFCc / (2.0 * 32)) );
-    }
+
+    var = wr_fld_r_s (      DDR_UMCTL2, UMCTL2_REGS, DRAMTMG8, T_XS_FAST_X32,  CEIL_VAL(params_tXS_tRFC4c / (2.0 * 32)) + 1);
+    var = wr_fld_s_s ( var, DDR_UMCTL2, UMCTL2_REGS, DRAMTMG8, T_XS_ABORT_X32, CEIL_VAL(params_tXS_tRFC4c / (2.0 * 32)));
+    var = wr_fld_s_s ( var, DDR_UMCTL2, UMCTL2_REGS, DRAMTMG8, T_XS_DLL_X32,   CEIL_VAL(params_tDLLKc / (2.0 * 32))    );
+    wr_fld_s_r       ( var, DDR_UMCTL2, UMCTL2_REGS, DRAMTMG8, T_XS_X32,       CEIL_VAL(params_tXS_tRFCc / (2.0 * 32)) );
+    
 
     uint32_t wr2rd_s;
     if (params_write_crc == 1 && params_dm_en == 1) {
@@ -624,13 +576,7 @@ inline static void config_ddr34_memory_controller_reg(void)
     }
     var = wr_fld_r_s (      DDR_UMCTL2, UMCTL2_REGS, DRAMTMG9, DDR4_WR_PREAMBLE, params_write_preamble );
     var = wr_fld_s_s ( var, DDR_UMCTL2, UMCTL2_REGS, DRAMTMG9, T_CCD_S,          CEIL_VAL((params_tCCDc_S + 1) / 2.0));
-    
-    // Updating value of params_tRRDc_S from 8 to 4 for x8 SDRAM device
-    if (_DDR_EMU) {
-      var = wr_fld_s_s ( var, DDR_UMCTL2, UMCTL2_REGS, DRAMTMG9, T_RRD_S,          CEIL_VAL(4 / 2.0));
-    } else {
-      var = wr_fld_s_s ( var, DDR_UMCTL2, UMCTL2_REGS, DRAMTMG9, T_RRD_S,          CEIL_VAL(params_tRRDc_S / 2.0));
-    }
+    var = wr_fld_s_s ( var, DDR_UMCTL2, UMCTL2_REGS, DRAMTMG9, T_RRD_S,          CEIL_VAL(params_tRRDc_S / 2.0));
     wr_fld_s_r       ( var, DDR_UMCTL2, UMCTL2_REGS, DRAMTMG9, WR2RD_S,          wr2rd_s               );
 
     if (params_pda_en) {
@@ -657,13 +603,8 @@ inline static void config_ddr34_memory_controller_reg(void)
     wr_fld_r_r ( DDR_UMCTL2, UMCTL2_REGS, RFSHCTL0, REFRESH_BURST, 1);
      
     var = wr_fld_r_s (      DDR_UMCTL2, UMCTL2_REGS, RFSHTMG, T_RFC_NOM_X32, FLOOR_VAL(params_tREFIc / (2.0 * 32)));
+    wr_fld_s_r       ( var, DDR_UMCTL2, UMCTL2_REGS, RFSHTMG, T_RFC_MIN,     CEIL_VAL(params_tRFCc / 2.0));
     
-    // Updating value of params_tRFCc from 467 to 200 for SDRAM device with density = 2 Gb
-    if (_DDR_EMU) {
-      wr_fld_s_r       ( var, DDR_UMCTL2, UMCTL2_REGS, RFSHTMG, T_RFC_MIN,     CEIL_VAL(200 / 2.0));
-    } else {
-      wr_fld_s_r       ( var, DDR_UMCTL2, UMCTL2_REGS, RFSHTMG, T_RFC_MIN,     CEIL_VAL(params_tRFCc / 2.0));
-    }
 
     var = wr_fld_r_s (      DDR_UMCTL2, UMCTL2_REGS, RFSHCTL1, REFRESH_TIMER0_START_VALUE_X32, 0x20);
     wr_fld_s_r       ( var, DDR_UMCTL2, UMCTL2_REGS, RFSHCTL1, REFRESH_TIMER1_START_VALUE_X32, 0x40);
@@ -676,71 +617,53 @@ inline static void config_ddr34_memory_controller_reg(void)
     wr_fld_s_r       ( var, DDR_UMCTL2, UMCTL2_REGS, CRCPARCTL1, PARITY_ENABLE, params_ca_parity_en);
     
 //    ## Address mapping
-    if (_DDR_EMU) { 
-      var = wr_fld_r_s (      DDR_UMCTL2, UMCTL2_REGS, ADDRMAP1, ADDRMAP_BANK_B0, 22);
-      var = wr_fld_s_s ( var, DDR_UMCTL2, UMCTL2_REGS, ADDRMAP1, ADDRMAP_BANK_B1, 22);
-      wr_fld_s_r       ( var, DDR_UMCTL2, UMCTL2_REGS, ADDRMAP1, ADDRMAP_BANK_B2, 63);
-    } else {
-      var = wr_fld_r_s (      DDR_UMCTL2, UMCTL2_REGS, ADDRMAP1, ADDRMAP_BANK_B0, 24);
-      var = wr_fld_s_s ( var, DDR_UMCTL2, UMCTL2_REGS, ADDRMAP1, ADDRMAP_BANK_B1, 24);
-      wr_fld_s_r       ( var, DDR_UMCTL2, UMCTL2_REGS, ADDRMAP1, ADDRMAP_BANK_B2, 63);
-    }
-
-    var = wr_fld_r_s (      DDR_UMCTL2, UMCTL2_REGS, ADDRMAP2, ADDRMAP_COL_B2, 0);
-    var = wr_fld_s_s ( var, DDR_UMCTL2, UMCTL2_REGS, ADDRMAP2, ADDRMAP_COL_B3, 0);
-    var = wr_fld_s_s ( var, DDR_UMCTL2, UMCTL2_REGS, ADDRMAP2, ADDRMAP_COL_B4, 0);
-    wr_fld_s_r       ( var, DDR_UMCTL2, UMCTL2_REGS, ADDRMAP2, ADDRMAP_COL_B5, 0);
+// columns
+#define column_offset 0
+    var = wr_fld_r_s (      DDR_UMCTL2, UMCTL2_REGS, ADDRMAP2, ADDRMAP_COL_B2, 2<params_addrmap_column_bits?column_offset:31);
+    var = wr_fld_s_s ( var, DDR_UMCTL2, UMCTL2_REGS, ADDRMAP2, ADDRMAP_COL_B3, 3<params_addrmap_column_bits?column_offset:31);
+    var = wr_fld_s_s ( var, DDR_UMCTL2, UMCTL2_REGS, ADDRMAP2, ADDRMAP_COL_B4, 4<params_addrmap_column_bits?column_offset:31);
+    wr_fld_s_r       ( var, DDR_UMCTL2, UMCTL2_REGS, ADDRMAP2, ADDRMAP_COL_B5, 5<params_addrmap_column_bits?column_offset:31);
      
-    var = wr_fld_r_s (      DDR_UMCTL2, UMCTL2_REGS, ADDRMAP3, ADDRMAP_COL_B6, 0);
-    var = wr_fld_s_s ( var, DDR_UMCTL2, UMCTL2_REGS, ADDRMAP3, ADDRMAP_COL_B7, 0);
-    var = wr_fld_s_s ( var, DDR_UMCTL2, UMCTL2_REGS, ADDRMAP3, ADDRMAP_COL_B8, 0);
-    wr_fld_s_r       ( var, DDR_UMCTL2, UMCTL2_REGS, ADDRMAP3, ADDRMAP_COL_B9, 0);
+    var = wr_fld_r_s (      DDR_UMCTL2, UMCTL2_REGS, ADDRMAP3, ADDRMAP_COL_B6, 6<params_addrmap_column_bits?0:31);
+    var = wr_fld_s_s ( var, DDR_UMCTL2, UMCTL2_REGS, ADDRMAP3, ADDRMAP_COL_B7, 7<params_addrmap_column_bits?0:31);
+    var = wr_fld_s_s ( var, DDR_UMCTL2, UMCTL2_REGS, ADDRMAP3, ADDRMAP_COL_B8, 8<params_addrmap_column_bits?0:31);
+    wr_fld_s_r       ( var, DDR_UMCTL2, UMCTL2_REGS, ADDRMAP3, ADDRMAP_COL_B9, 9<params_addrmap_column_bits?0:31);
 
-    var = wr_fld_r_s (      DDR_UMCTL2, UMCTL2_REGS, ADDRMAP4, ADDRMAP_COL_B10, 31);
-    wr_fld_s_r       ( var, DDR_UMCTL2, UMCTL2_REGS, ADDRMAP4, ADDRMAP_COL_B11, 31);
-                                               
-    var = wr_fld_r_s (      DDR_UMCTL2, UMCTL2_REGS, ADDRMAP5, ADDRMAP_ROW_B0,    4);
-    var = wr_fld_s_s ( var, DDR_UMCTL2, UMCTL2_REGS, ADDRMAP5, ADDRMAP_ROW_B1,    4);
-    var = wr_fld_s_s ( var, DDR_UMCTL2, UMCTL2_REGS, ADDRMAP5, ADDRMAP_ROW_B2_10, 4);
-    wr_fld_s_r       ( var, DDR_UMCTL2, UMCTL2_REGS, ADDRMAP5, ADDRMAP_ROW_B11,   4);
+    var = wr_fld_r_s (      DDR_UMCTL2, UMCTL2_REGS, ADDRMAP4, ADDRMAP_COL_B10, 10<params_addrmap_column_bits?0:31);
+    wr_fld_s_r       ( var, DDR_UMCTL2, UMCTL2_REGS, ADDRMAP4, ADDRMAP_COL_B11, 11<params_addrmap_column_bits?0:31);
+
+// rows
+#define row_offset params_addrmap_column_bits-6
+    var = wr_fld_r_s (      DDR_UMCTL2, UMCTL2_REGS, ADDRMAP5, ADDRMAP_ROW_B0,    row_offset);
+    var = wr_fld_s_s ( var, DDR_UMCTL2, UMCTL2_REGS, ADDRMAP5, ADDRMAP_ROW_B1,    row_offset);
+    var = wr_fld_s_s ( var, DDR_UMCTL2, UMCTL2_REGS, ADDRMAP5, ADDRMAP_ROW_B2_10, row_offset);
+    wr_fld_s_r       ( var, DDR_UMCTL2, UMCTL2_REGS, ADDRMAP5, ADDRMAP_ROW_B11,   row_offset);
      
-    var = wr_fld_r_s (      DDR_UMCTL2, UMCTL2_REGS, ADDRMAP6, ADDRMAP_ROW_B12, 4);
-    var = wr_fld_s_s ( var, DDR_UMCTL2, UMCTL2_REGS, ADDRMAP6, ADDRMAP_ROW_B13, 4);
-
-    // Declaring Row bits above B13 as unused bits for x8 SDRAM device with density = 2 Gb
-    if (_DDR_EMU) {
-      var = wr_fld_s_s ( var, DDR_UMCTL2, UMCTL2_REGS, ADDRMAP6, ADDRMAP_ROW_B14, 15);
-      wr_fld_s_r       ( var, DDR_UMCTL2, UMCTL2_REGS, ADDRMAP6, ADDRMAP_ROW_B15, 15);
-    } else {
-      var = wr_fld_s_s ( var, DDR_UMCTL2, UMCTL2_REGS, ADDRMAP6, ADDRMAP_ROW_B14, 4);
-      wr_fld_s_r       ( var, DDR_UMCTL2, UMCTL2_REGS, ADDRMAP6, ADDRMAP_ROW_B15, 4);
-    }
+    var = wr_fld_r_s (      DDR_UMCTL2, UMCTL2_REGS, ADDRMAP6, ADDRMAP_ROW_B12, 12<params_addrmap_row_bits?row_offset:15);
+    var = wr_fld_s_s ( var, DDR_UMCTL2, UMCTL2_REGS, ADDRMAP6, ADDRMAP_ROW_B13, 13<params_addrmap_row_bits?row_offset:15);
+    var = wr_fld_s_s ( var, DDR_UMCTL2, UMCTL2_REGS, ADDRMAP6, ADDRMAP_ROW_B14, 14<params_addrmap_row_bits?row_offset:15);
+    wr_fld_s_r       ( var, DDR_UMCTL2, UMCTL2_REGS, ADDRMAP6, ADDRMAP_ROW_B15, 15<params_addrmap_row_bits?row_offset:15);
      
-    var = wr_fld_r_s (      DDR_UMCTL2, UMCTL2_REGS, ADDRMAP7, ADDRMAP_ROW_B16, 15);
-    wr_fld_s_r       ( var, DDR_UMCTL2, UMCTL2_REGS, ADDRMAP7, ADDRMAP_ROW_B17, 15); 
-    
-    // Mapping both the bits of Bank group for x8 SDRAM device 
-    if (_DDR_EMU) {
-      var = wr_fld_r_s (      DDR_UMCTL2, UMCTL2_REGS, ADDRMAP8, ADDRMAP_BG_B0, 24);
-      wr_fld_s_r       ( var, DDR_UMCTL2, UMCTL2_REGS, ADDRMAP8, ADDRMAP_BG_B1, 24);
-    } else {
-      var = wr_fld_r_s (      DDR_UMCTL2, UMCTL2_REGS, ADDRMAP8, ADDRMAP_BG_B0, 26);
-      wr_fld_s_r       ( var, DDR_UMCTL2, UMCTL2_REGS, ADDRMAP8, ADDRMAP_BG_B1, 63);
-    }
-   
-    // Updating CS0 mapping for x8 SDRAM device to maintain the sequence 
-    if (_DDR_EMU) {
-      wr_fld_r_r ( DDR_UMCTL2, UMCTL2_REGS, ADDRMAP0, ADDRMAP_CS_BIT0, 22);
-    } else {
-      wr_fld_r_r ( DDR_UMCTL2, UMCTL2_REGS, ADDRMAP0, ADDRMAP_CS_BIT0, 23);
-    }
+    var = wr_fld_r_s (      DDR_UMCTL2, UMCTL2_REGS, ADDRMAP7, ADDRMAP_ROW_B16, 16<params_addrmap_row_bits?row_offset:15);
+    wr_fld_s_r       ( var, DDR_UMCTL2, UMCTL2_REGS, ADDRMAP7, ADDRMAP_ROW_B17, 17<params_addrmap_row_bits?row_offset:15); 
 
-    // Configuring ECC Mode for Veloce emulator. 0x0 = ECC disabled, 0x4 = SECDED over 1 beat, 0x5 = Advance EC
-    if (_DDR_EMU) {
-      wr_fld_r_r ( DDR_UMCTL2, UMCTL2_REGS, ECCCFG0, ECC_MODE, 4);
-    } else {
-      wr_fld_r_r ( DDR_UMCTL2, UMCTL2_REGS, ECCCFG0, ECC_MODE, 0);
-    }
+// Banks
+#define bank_offset params_addrmap_column_bits+params_addrmap_row_bits-2
+    var = wr_fld_r_s (      DDR_UMCTL2, UMCTL2_REGS, ADDRMAP1, ADDRMAP_BANK_B0, 0<params_addrmap_bank_bits?bank_offset:63);
+    var = wr_fld_s_s ( var, DDR_UMCTL2, UMCTL2_REGS, ADDRMAP1, ADDRMAP_BANK_B1, 1<params_addrmap_bank_bits?bank_offset:63);
+    wr_fld_s_r       ( var, DDR_UMCTL2, UMCTL2_REGS, ADDRMAP1, ADDRMAP_BANK_B2, 2<params_addrmap_bank_bits?bank_offset:63);
+
+// Bank groups
+#define bank_grp_offset params_addrmap_column_bits+params_addrmap_row_bits+params_addrmap_bank_bits-2
+    var = wr_fld_r_s (      DDR_UMCTL2, UMCTL2_REGS, ADDRMAP8, ADDRMAP_BG_B0, 0<params_addrmap_bank_group_bits?bank_grp_offset:63);
+    wr_fld_s_r       ( var, DDR_UMCTL2, UMCTL2_REGS, ADDRMAP8, ADDRMAP_BG_B1, 1<params_addrmap_bank_group_bits?bank_grp_offset:63);
+
+// CS
+#define cs_offset params_addrmap_column_bits+params_addrmap_row_bits+params_addrmap_bank_bits+params_addrmap_bank_group_bits-6
+    wr_fld_r_r ( DDR_UMCTL2, UMCTL2_REGS, ADDRMAP0, ADDRMAP_CS_BIT0, cs_offset);
+
+    // ECC
+    wr_fld_r_r ( DDR_UMCTL2, UMCTL2_REGS, ECCCFG0, ECC_MODE, params_ecc_mode);                                          
 }
 
 #define DDR_BASE 0x700000000
@@ -749,21 +672,36 @@ void ddr_setup(void)
 	int res = DDR_initialization();
 	printascii("ddr=");
 	printhex4(res);
-	printch('\r');
-	u32 i;
-	u32 *ptr = (void*) DDR_BASE;
-	for (i = 0, ptr = (void*) DDR_BASE; i < 100; i++, ptr++) {
-		*ptr = ~i;
-	}
-	for (i = 0, ptr = (void*) DDR_BASE; i < 100; i++, ptr++) {
-		if (*ptr != ~i) {
-			printascii("BAD");
-			writel(0XDEADBEE0, VTSS_CPU_CPU_REGS_GPR(0));
-			return;
+	printch('\n');
+	if (res != 0) {
+		
+		u32 i, val;
+		volatile u32 *ptr = (void*) DDR_BASE;
+		for (i = 0, ptr = (void*) DDR_BASE; i < 100; i++, ptr++) {
+			//printch(':');
+			*ptr = ~i;
 		}
+		for (i = 0, ptr = (void*) DDR_BASE; i < 100; i++, ptr++) {
+			//printch('<');
+			val = *ptr;
+			if (val != ~i) {
+				printascii("RDERR:");
+				printhex8(val);
+				printascii(",");
+				printhex8(~i);
+				printch('\n');
+				while (1)
+					;
+			}
+		}
+		for (i = 0, ptr = (void*) DDR_BASE; i < 100; i++, ptr++) {
+			//printch(';');
+			*ptr = 0xBED0CAFE;
+		}
+		printascii("GOOD\n");
+	} else {
+		printascii("FAIL\n");
+		while(1)
+			;
 	}
-	for (i = 0, ptr = (void*) DDR_BASE; i < 100; i++, ptr++) {
-		*ptr = 0xBED0CAFE;
-	}
-	printascii("GOOD\r");
 }
