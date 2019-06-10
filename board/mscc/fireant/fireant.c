@@ -279,7 +279,7 @@ void boot0(void)
         clrsetbits_le32(MSCC_CPU_SPI_MST_CFG,
 			MSCC_M_CPU_SPI_MST_CFG_CLK_DIV |
 			MSCC_M_CPU_SPI_MST_CFG_FAST_READ_ENA,
-			MSCC_F_CPU_SPI_MST_CFG_CLK_DIV(20) | /* 15Mhz */
+			MSCC_F_CPU_SPI_MST_CFG_CLK_DIV(20) | /* 250Mhz/X */
 			MSCC_F_CPU_SPI_MST_CFG_FAST_READ_ENA(1));
 
 	/* Speed up instructions */
@@ -287,7 +287,7 @@ void boot0(void)
 
 	debug_uart_init();
 
-	printch('D');
+	printch('*');
 	ddr_setup();
 
 	printch('#');

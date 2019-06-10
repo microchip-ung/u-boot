@@ -71,7 +71,7 @@
 	status = "okay";
 	spi-flash@0 {
 		compatible = "spi-flash";
-		spi-max-frequency = <18000000>; /* input clock */
+		spi-max-frequency = <12500000>; /* input clock */
 		reg = <0>; /* CS0 */
 	};
 };

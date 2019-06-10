@@ -34,7 +34,7 @@
 #define PHYS_DDR			 0x00000000
 // NB: Veloce has more memory, but starts thrashing > ??? Mb
 // Real target has 2/4 GiB
-#define PHYS_SDRAM_1_SIZE		SZ_256M
+#define PHYS_SDRAM_1_SIZE		SZ_256M /* 1Gb limitation issue(?) */
 #endif
 #define PHYS_PCIE_TARGET		0x900000000
 
@@ -50,7 +50,7 @@
 #if defined(CONFIG_CMD_MEMTEST)
 /* Allow first 128M for memory test */
 #define CONFIG_SYS_MEMTEST_START	PHYS_DDR
-#define CONFIG_SYS_MEMTEST_END		(PHYS_DDR + SZ_128M)
+#define CONFIG_SYS_MEMTEST_END		(PHYS_DDR + PHYS_SDRAM_1_SIZE - SZ_16M)
 #endif
 
 #define CONFIG_GICV3
@@ -92,7 +92,7 @@
 	"bootargs=console=ttyAMA0,115200 earlycon=pl011,0x1C090000,115200n8 " \
 	"root=/dev/ram0 rw rootfstype=squashfs loglevel=9\0"		\
 	"bootcmd=bootm 0x90000000\0"					\
-	"bootdelay=0.01\0"
+	"bootdelay=3\0"
 #else
 
 #if defined(CONFIG_MTDIDS_DEFAULT) && defined(CONFIG_MTDPARTS_DEFAULT)
@@ -113,8 +113,7 @@
 	"spi_image_off=0x300100000\0"					\
 	"spi_image_len=0x000800000\0"					\
 	"spiboot=run setup; sf probe; mtdparts; bootm ${spi_image_off}\0" \
-	"bootcmd=run spiboot\0"						\
-	"bootdelay=0.01\0"
+	"bootdelay=3\0"
 
 #endif
 

@@ -425,7 +425,9 @@ inline static void config_DRAMinit_and_DATAtraining_reg (void)
 
     // # Disable un-used byte lanes by writing DXnGCR0[0] = 1'b0 (DXEN).
 
-    wr_fld_r_r ( DDR_PHY, DWC_DDRPHY_PUB, DX4GCR0, DX4GCR0_DXEN, 0);
+    if (params_ecc_mode == 0) {
+	    wr_fld_r_r ( DDR_PHY, DWC_DDRPHY_PUB, DX4GCR0, DX4GCR0_DXEN, 0);
+    }
 
     //# To capture valid read data for rank0
     wr_fld_r_r ( DDR_PHY, DWC_DDRPHY_PUB, RANKIDR, RANKWID, 0); 
@@ -670,11 +672,7 @@ inline static void config_ddr34_memory_controller_reg(void)
 void ddr_setup(void)
 {
 	int res = DDR_initialization();
-	printascii("ddr=");
-	printhex4(res);
-	printch('\n');
 	if (res != 0) {
-		
 		u32 i, val;
 		volatile u32 *ptr = (void*) DDR_BASE;
 		for (i = 0, ptr = (void*) DDR_BASE; i < 100; i++, ptr++) {
@@ -698,9 +696,15 @@ void ddr_setup(void)
 			//printch(';');
 			*ptr = 0xBED0CAFE;
 		}
-		printascii("GOOD\n");
+		if (params_ecc_mode == 0) {
+			printascii("DDR up, ECC off\n");
+		} else {
+			printascii("DDR up, ECC mode=");
+			printch('0' + params_ecc_mode);
+			printch('\n');
+		}
 	} else {
-		printascii("FAIL\n");
+		printascii("DDR failure.\n");
 		while(1)
 			;
 	}
