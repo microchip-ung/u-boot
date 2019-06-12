@@ -114,8 +114,8 @@ int print_cpuinfo(void)
 
 int dram_init(void)
 {
-	debug("gd: %08lx, Ram size %08x\n", (unsigned long)gd, PHYS_SDRAM_1_SIZE);
 	gd->ram_size = PHYS_SDRAM_1_SIZE;
+	debug("gd: %08lx, Ram size %08llx\n", (unsigned long)gd, gd->ram_size);
 	return 0;
 }
 
@@ -286,6 +286,13 @@ void boot0(void)
 	icache_enable();
 
 	debug_uart_init();
+
+#define LCPLL_STATUS 0x6110f0018
+	if (readl(LCPLL_STATUS) & BIT(13)) {
+		printascii("WARNING: LCPLL Loss-Of-Lock: ");
+		printhex8(readl(LCPLL_STATUS));
+		printch('\n');
+	}
 
 	printch('*');
 	ddr_setup();

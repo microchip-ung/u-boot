@@ -28,6 +28,11 @@ inline static void config_PHY_initialization_reg(void);
 inline static void config_DRAMinit_and_DATAtraining_reg(void);
 inline static void config_ddr34_memory_controller_reg(void);
 
+#define params_2t_enable 0
+#define params_clk_div   6
+#undef  params_ecc_mode
+#define params_ecc_mode 4
+
 #define CPU_CLK_NS 1
 
 static inline void my_wait(const uint32_t t_nsec, const uint16_t msg)
@@ -62,7 +67,7 @@ uint8_t DDR_initialization(void) {
   } else {
     // Set DDR clock frequency
     if(params_dfi_clk_period == 2.0) {
-        wr_fld_r_r (CLKGEN, LCPLL1, LCPLL1_DDR_CLK_CFG, DDR_CLK_DIV, 5);
+        wr_fld_r_r (CLKGEN, LCPLL1, LCPLL1_DDR_CLK_CFG, DDR_CLK_DIV, params_clk_div);
         my_wait(1000,0xFF);
     }
     
@@ -350,7 +355,8 @@ inline static void config_DRAMinit_and_DATAtraining_reg (void)
     // set DDRMD [expr {$mem_type == "DDR4"} ? 0x4 : 0x3];         # for DDR4 = 0x4 and DDR3 = 0x3
     // /## DRAM Configuration register
     uint32_t var;
-    wr_fld_r_r ( DDR_PHY, DWC_DDRPHY_PUB, DCR, DDRMD, 0x4);
+    var = wr_fld_r_s (      DDR_PHY, DWC_DDRPHY_PUB, DCR, DDRMD, 0x4);
+    wr_fld_s_r       ( var, DDR_PHY, DWC_DDRPHY_PUB, DCR, DDR2T, params_2t_enable);
 
     if(params_active_ranks > 1) {
         wr_fld_r_r ( DDR_PHY, DWC_DDRPHY_PUB, SCHCR1, ALLRANK, 1);
@@ -460,6 +466,7 @@ inline static void config_ddr34_memory_controller_reg(void)
     var = wr_fld_r_s (      DDR_UMCTL2, UMCTL2_REGS, MSTR, DDR3,          0                   );
     var = wr_fld_s_s ( var, DDR_UMCTL2, UMCTL2_REGS, MSTR, DDR4,          1                   );
     var = wr_fld_s_s ( var, DDR_UMCTL2, UMCTL2_REGS, MSTR, ACTIVE_RANKS,  params_active_ranks );
+    var = wr_fld_s_s ( var, DDR_UMCTL2, UMCTL2_REGS, MSTR, EN_2T_TIMING_MODE, params_2t_enable);
     wr_fld_s_r       ( var, DDR_UMCTL2, UMCTL2_REGS, MSTR, DEVICE_CONFIG, params_device_config);
 
     // ###### DDR3/4 INIT register ########################
@@ -668,6 +675,77 @@ inline static void config_ddr34_memory_controller_reg(void)
     wr_fld_r_r ( DDR_UMCTL2, UMCTL2_REGS, ECCCFG0, ECC_MODE, params_ecc_mode);                                          
 }
 
+void print_ddr_stat(void)
+{
+	printf("DDR status:\n");
+	wr_reg(DDR_PHY, DWC_DDRPHY_PUB, RANKIDR, 0);
+	/* DX0LCDLR0 */
+	printf("%s: 0x%08x\n", "DX0LCDLR0", rd_reg(DDR_PHY, DWC_DDRPHY_PUB, DX0LCDLR0));
+	printf("%s: 0x%08x\n", "DX0LCDLR1", rd_reg(DDR_PHY, DWC_DDRPHY_PUB, DX0LCDLR1));
+	printf("%s: 0x%08x\n", "DX0LCDLR2", rd_reg(DDR_PHY, DWC_DDRPHY_PUB, DX0LCDLR2));
+	printf("%s: 0x%08x\n", "DX0LCDLR3", rd_reg(DDR_PHY, DWC_DDRPHY_PUB, DX0LCDLR3));
+	printf("%s: 0x%08x\n", "DX0LCDLR4", rd_reg(DDR_PHY, DWC_DDRPHY_PUB, DX0LCDLR4));
+	/* DX1LCDLR0 */
+	printf("%s: 0x%08x\n", "DX1LCDLR0", rd_reg(DDR_PHY, DWC_DDRPHY_PUB, DX1LCDLR0));
+	printf("%s: 0x%08x\n", "DX1LCDLR1", rd_reg(DDR_PHY, DWC_DDRPHY_PUB, DX1LCDLR1));
+	printf("%s: 0x%08x\n", "DX1LCDLR2", rd_reg(DDR_PHY, DWC_DDRPHY_PUB, DX1LCDLR2));
+	printf("%s: 0x%08x\n", "DX1LCDLR3", rd_reg(DDR_PHY, DWC_DDRPHY_PUB, DX1LCDLR3));
+	printf("%s: 0x%08x\n", "DX1LCDLR4", rd_reg(DDR_PHY, DWC_DDRPHY_PUB, DX1LCDLR4));
+	/* DX2LCDLR0 */
+	printf("%s: 0x%08x\n", "DX2LCDLR0", rd_reg(DDR_PHY, DWC_DDRPHY_PUB, DX2LCDLR0));
+	printf("%s: 0x%08x\n", "DX2LCDLR1", rd_reg(DDR_PHY, DWC_DDRPHY_PUB, DX2LCDLR1));
+	printf("%s: 0x%08x\n", "DX2LCDLR2", rd_reg(DDR_PHY, DWC_DDRPHY_PUB, DX2LCDLR2));
+	printf("%s: 0x%08x\n", "DX2LCDLR3", rd_reg(DDR_PHY, DWC_DDRPHY_PUB, DX2LCDLR3));
+	printf("%s: 0x%08x\n", "DX2LCDLR4", rd_reg(DDR_PHY, DWC_DDRPHY_PUB, DX2LCDLR4));
+	/* DX3LCDLR0 */
+	printf("%s: 0x%08x\n", "DX3LCDLR0", rd_reg(DDR_PHY, DWC_DDRPHY_PUB, DX3LCDLR0));
+	printf("%s: 0x%08x\n", "DX3LCDLR1", rd_reg(DDR_PHY, DWC_DDRPHY_PUB, DX3LCDLR1));
+	printf("%s: 0x%08x\n", "DX3LCDLR2", rd_reg(DDR_PHY, DWC_DDRPHY_PUB, DX3LCDLR2));
+	printf("%s: 0x%08x\n", "DX3LCDLR3", rd_reg(DDR_PHY, DWC_DDRPHY_PUB, DX3LCDLR3));
+	printf("%s: 0x%08x\n", "DX3LCDLR4", rd_reg(DDR_PHY, DWC_DDRPHY_PUB, DX3LCDLR4));
+	if (params_ecc_mode != 0) {
+		/* DX4LCDLR0 */
+		printf("%s: 0x%08x\n", "DX4LCDLR0", rd_reg(DDR_PHY, DWC_DDRPHY_PUB, DX4LCDLR0));
+		printf("%s: 0x%08x\n", "DX4LCDLR1", rd_reg(DDR_PHY, DWC_DDRPHY_PUB, DX4LCDLR1));
+		printf("%s: 0x%08x\n", "DX4LCDLR2", rd_reg(DDR_PHY, DWC_DDRPHY_PUB, DX4LCDLR2));
+		printf("%s: 0x%08x\n", "DX4LCDLR3", rd_reg(DDR_PHY, DWC_DDRPHY_PUB, DX4LCDLR3));
+		printf("%s: 0x%08x\n", "DX4LCDLR4", rd_reg(DDR_PHY, DWC_DDRPHY_PUB, DX4LCDLR4));
+	}
+	/* DXnGTR0 */
+	printf("%s: 0x%08x\n", "DX0GTR0", rd_reg(DDR_PHY, DWC_DDRPHY_PUB, DX0GTR0));
+	printf("%s: 0x%08x\n", "DX1GTR0", rd_reg(DDR_PHY, DWC_DDRPHY_PUB, DX1GTR0));
+	printf("%s: 0x%08x\n", "DX2GTR0", rd_reg(DDR_PHY, DWC_DDRPHY_PUB, DX2GTR0));
+	printf("%s: 0x%08x\n", "DX3GTR0", rd_reg(DDR_PHY, DWC_DDRPHY_PUB, DX3GTR0));
+	printf("%s: 0x%08x\n", "DX4GTR0", rd_reg(DDR_PHY, DWC_DDRPHY_PUB, DX4GTR0));
+	/* DX0GSR0-3 */
+	printf("%s: 0x%08x\n", "DX0GSR0", rd_reg(DDR_PHY, DWC_DDRPHY_PUB, DX0GSR0));
+	printf("%s: 0x%08x\n", "DX0GSR1", rd_reg(DDR_PHY, DWC_DDRPHY_PUB, DX0GSR1));
+	printf("%s: 0x%08x\n", "DX0GSR2", rd_reg(DDR_PHY, DWC_DDRPHY_PUB, DX0GSR2));
+	printf("%s: 0x%08x\n", "DX0GSR3", rd_reg(DDR_PHY, DWC_DDRPHY_PUB, DX0GSR3));
+	/* DX1GSR0-3 */
+	printf("%s: 0x%08x\n", "DX1GSR0", rd_reg(DDR_PHY, DWC_DDRPHY_PUB, DX1GSR0));
+	printf("%s: 0x%08x\n", "DX1GSR1", rd_reg(DDR_PHY, DWC_DDRPHY_PUB, DX1GSR1));
+	printf("%s: 0x%08x\n", "DX1GSR2", rd_reg(DDR_PHY, DWC_DDRPHY_PUB, DX1GSR2));
+	printf("%s: 0x%08x\n", "DX1GSR3", rd_reg(DDR_PHY, DWC_DDRPHY_PUB, DX1GSR3));
+	/* DX2GSR0-3 */
+	printf("%s: 0x%08x\n", "DX2GSR0", rd_reg(DDR_PHY, DWC_DDRPHY_PUB, DX2GSR0));
+	printf("%s: 0x%08x\n", "DX2GSR1", rd_reg(DDR_PHY, DWC_DDRPHY_PUB, DX2GSR1));
+	printf("%s: 0x%08x\n", "DX2GSR2", rd_reg(DDR_PHY, DWC_DDRPHY_PUB, DX2GSR2));
+	printf("%s: 0x%08x\n", "DX2GSR3", rd_reg(DDR_PHY, DWC_DDRPHY_PUB, DX2GSR3));
+	/* DX3GSR0-3 */
+	printf("%s: 0x%08x\n", "DX3GSR0", rd_reg(DDR_PHY, DWC_DDRPHY_PUB, DX3GSR0));
+	printf("%s: 0x%08x\n", "DX3GSR1", rd_reg(DDR_PHY, DWC_DDRPHY_PUB, DX3GSR1));
+	printf("%s: 0x%08x\n", "DX3GSR2", rd_reg(DDR_PHY, DWC_DDRPHY_PUB, DX3GSR2));
+	printf("%s: 0x%08x\n", "DX3GSR3", rd_reg(DDR_PHY, DWC_DDRPHY_PUB, DX3GSR3));
+	if (params_ecc_mode != 0) {
+		/* DX4GSR0-3 */
+		printf("%s: 0x%08x\n", "DX4GSR0", rd_reg(DDR_PHY, DWC_DDRPHY_PUB, DX4GSR0));
+		printf("%s: 0x%08x\n", "DX4GSR1", rd_reg(DDR_PHY, DWC_DDRPHY_PUB, DX4GSR1));
+		printf("%s: 0x%08x\n", "DX4GSR2", rd_reg(DDR_PHY, DWC_DDRPHY_PUB, DX4GSR2));
+		printf("%s: 0x%08x\n", "DX4GSR3", rd_reg(DDR_PHY, DWC_DDRPHY_PUB, DX4GSR3));
+	}
+}
+
 #define DDR_BASE 0x700000000
 void ddr_setup(void)
 {
@@ -675,6 +753,9 @@ void ddr_setup(void)
 	if (res != 0) {
 		u32 i, val;
 		volatile u32 *ptr = (void*) DDR_BASE;
+		if (params_ecc_mode != 0) {
+			memset((void*) ptr, 0, PHYS_SDRAM_1_SIZE);
+		}
 		for (i = 0, ptr = (void*) DDR_BASE; i < 100; i++, ptr++) {
 			//printch(':');
 			*ptr = ~i;

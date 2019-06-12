@@ -34,7 +34,7 @@
 #define PHYS_DDR			 0x00000000
 // NB: Veloce has more memory, but starts thrashing > ??? Mb
 // Real target has 2/4 GiB
-#define PHYS_SDRAM_1_SIZE		SZ_256M /* 1Gb limitation issue(?) */
+#define PHYS_SDRAM_1_SIZE		SZ_2G
 #endif
 #define PHYS_PCIE_TARGET		0x900000000
 
@@ -51,6 +51,7 @@
 /* Allow first 128M for memory test */
 #define CONFIG_SYS_MEMTEST_START	PHYS_DDR
 #define CONFIG_SYS_MEMTEST_END		(PHYS_DDR + PHYS_SDRAM_1_SIZE - SZ_16M)
+#define CONFIG_SYS_MEMTEST_SCRATCH	(CONFIG_SYS_MEMTEST_END + 64)
 #endif
 
 #define CONFIG_GICV3
