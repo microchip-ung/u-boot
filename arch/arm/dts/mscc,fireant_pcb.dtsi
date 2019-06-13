@@ -70,8 +70,8 @@
 &spi0 {
 	status = "okay";
 	spi-flash@0 {
-		compatible = "spi-flash";
-		spi-max-frequency = <12500000>; /* input clock */
+		compatible = "jedec,spi-nor";
+		spi-max-frequency = <8000000>; /* Max NOR speed */
 		reg = <0>; /* CS0 */
 	};
 };

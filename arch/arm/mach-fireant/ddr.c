@@ -5,6 +5,7 @@
 #include <common.h>
 #include <asm/io.h>
 #include <debug_uart.h>
+#include <command.h>
 
 #include "ddr.h"
 
@@ -675,7 +676,53 @@ inline static void config_ddr34_memory_controller_reg(void)
     wr_fld_r_r ( DDR_UMCTL2, UMCTL2_REGS, ECCCFG0, ECC_MODE, params_ecc_mode);                                          
 }
 
-void print_ddr_stat(void)
+#define DDR_BASE 0x700000000
+void ddr_setup(void)
+{
+	int res = DDR_initialization();
+	if (res != 0) {
+		u32 i, val;
+		volatile u32 *ptr = (void*) DDR_BASE;
+		if (params_ecc_mode != 0) {
+			memset((void*) ptr, 0, PHYS_SDRAM_1_SIZE);
+		}
+		for (i = 0, ptr = (void*) DDR_BASE; i < 100; i++, ptr++) {
+			//printch(':');
+			*ptr = ~i;
+		}
+		for (i = 0, ptr = (void*) DDR_BASE; i < 100; i++, ptr++) {
+			//printch('<');
+			val = *ptr;
+			if (val != ~i) {
+				printascii("RDERR:");
+				printhex8(val);
+				printascii(",");
+				printhex8(~i);
+				printch('\n');
+				while (1)
+					;
+			}
+		}
+		for (i = 0, ptr = (void*) DDR_BASE; i < 100; i++, ptr++) {
+			//printch(';');
+			*ptr = 0xBED0CAFE;
+		}
+		if (params_ecc_mode == 0) {
+			printascii("DDR up, ECC off\n");
+		} else {
+			printascii("DDR up, ECC mode=");
+			printch('0' + params_ecc_mode);
+			printch('\n');
+		}
+	} else {
+		printascii("DDR failure.\n");
+		while(1)
+			;
+	}
+}
+
+static int print_ddr_stat(cmd_tbl_t *cmdtp, int flag, int argc,
+			  char *const argv[])
 {
 	printf("DDR status:\n");
 	wr_reg(DDR_PHY, DWC_DDRPHY_PUB, RANKIDR, 0);
@@ -744,49 +791,22 @@ void print_ddr_stat(void)
 		printf("%s: 0x%08x\n", "DX4GSR2", rd_reg(DDR_PHY, DWC_DDRPHY_PUB, DX4GSR2));
 		printf("%s: 0x%08x\n", "DX4GSR3", rd_reg(DDR_PHY, DWC_DDRPHY_PUB, DX4GSR3));
 	}
+	return CMD_RET_SUCCESS;
 }
 
-#define DDR_BASE 0x700000000
-void ddr_setup(void)
+static int print_ddr_ecc(cmd_tbl_t *cmdtp, int flag, int argc,
+			  char *const argv[])
 {
-	int res = DDR_initialization();
-	if (res != 0) {
-		u32 i, val;
-		volatile u32 *ptr = (void*) DDR_BASE;
-		if (params_ecc_mode != 0) {
-			memset((void*) ptr, 0, PHYS_SDRAM_1_SIZE);
-		}
-		for (i = 0, ptr = (void*) DDR_BASE; i < 100; i++, ptr++) {
-			//printch(':');
-			*ptr = ~i;
-		}
-		for (i = 0, ptr = (void*) DDR_BASE; i < 100; i++, ptr++) {
-			//printch('<');
-			val = *ptr;
-			if (val != ~i) {
-				printascii("RDERR:");
-				printhex8(val);
-				printascii(",");
-				printhex8(~i);
-				printch('\n');
-				while (1)
-					;
-			}
-		}
-		for (i = 0, ptr = (void*) DDR_BASE; i < 100; i++, ptr++) {
-			//printch(';');
-			*ptr = 0xBED0CAFE;
-		}
-		if (params_ecc_mode == 0) {
-			printascii("DDR up, ECC off\n");
-		} else {
-			printascii("DDR up, ECC mode=");
-			printch('0' + params_ecc_mode);
-			printch('\n');
-		}
-	} else {
-		printascii("DDR failure.\n");
-		while(1)
-			;
-	}
+	printf("DDR ECC status:\n");
+	printf("%s: 0x%08x\n", "ECCSTAT",   rd_reg(DDR_UMCTL2, UMCTL2_REGS, ECCSTAT));
+	printf("%s: 0x%08x\n", "ECCERRCNT", rd_reg(DDR_UMCTL2, UMCTL2_REGS, ECCERRCNT));
+	return CMD_RET_SUCCESS;
 }
+
+static char ddr_help_text[] =
+	"stats - List DDR stats\n"
+	"ddr ecc - List DDR ECC status\n";
+
+U_BOOT_CMD_WITH_SUBCMDS(ddr, "DDR status", ddr_help_text,
+	U_BOOT_SUBCMD_MKENT(stats, 1, 1, print_ddr_stat),
+	U_BOOT_SUBCMD_MKENT(ecc,   1, 1, print_ddr_ecc));
