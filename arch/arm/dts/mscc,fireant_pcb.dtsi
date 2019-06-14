@@ -45,22 +45,6 @@
 			status = "disabled";
 		};
 	};
-
-	gpio-leds {
-		compatible = "gpio-leds";
-
-		status_green {
-			label = "green:status";
-			gpios = <&gpio 12 1>;
-			default-state = "on";
-		};
-
-		status_red {
-			label = "red:status";
-			gpios = <&gpio 13 1>;
-			default-state = "off";
-		};
-	};
 };
 
 &uart0 {

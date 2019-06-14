@@ -145,7 +145,6 @@ void external_cs_manage(struct udevice *dev, bool enable)
 	 *	     1: SI Boot Master
 	 *	     2: SI Master Controller
 	 */
-	writel(~BIT(cs), MSCC_DEVCPU_GCB_SPI_MASTER_SS0_MASK);
 	if (!enable) {
 		writel(MSCC_M_CPU_SW_MODE_SW_PIN_CTRL_MODE |
 		       MSCC_F_CPU_SW_MODE_SW_SPI_CS_OE(BIT(cs)) |
@@ -167,6 +166,8 @@ int board_init(void)
 {
 	debug("Board init\n");
 
+	/* CS0 alone on boot master region 0 - SPI NOR flash */
+	writel((u16) ~BIT(0), MSCC_DEVCPU_GCB_SPI_MASTER_SS0_MASK);
 #if defined(CONFIG_DESIGNWARE_SPI)
 	/* Prepare SPI controller to be used in master mode */
 	writel(0, MSCC_CPU_SW_MODE);
@@ -175,9 +176,11 @@ int board_init(void)
 			MSCC_F_CPU_GENERAL_CTRL_IF_SI_OWNER(2));
 #endif
 
+#if 0
         /* LED setup */
 	if (IS_ENABLED(CONFIG_LED))
 		led_default_state();
+#endif
 
 	return 0;
 }
