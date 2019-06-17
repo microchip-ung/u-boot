@@ -142,7 +142,7 @@ void external_cs_manage(struct udevice *dev, bool nen)
 	bool enable = !nen;
 	u32 cs = spi_chip_select(dev);
 	if (enable) {
-		u32 mask = !BIT(cs); /* Active low */
+		u32 mask = ~BIT(cs); /* Active low */
 		/* SI owner */
 		clrsetbits_le32(MSCC_CPU_GENERAL_CTRL,
 				MSCC_M_CPU_GENERAL_CTRL_IF_SI_OWNER,
@@ -150,7 +150,7 @@ void external_cs_manage(struct udevice *dev, bool nen)
 		/* CS value */
 		clrsetbits_le32(MSCC_CPU_SS_FORCE,
 				MSCC_M_CPU_SS_FORCE_SS_FORCE,
-				MSCC_X_CPU_SS_FORCE_SS_FORCE(mask));
+				MSCC_F_CPU_SS_FORCE_SS_FORCE(mask));
 	} else {
 		/* SI owner */
 		clrsetbits_le32(MSCC_CPU_GENERAL_CTRL,
@@ -159,7 +159,7 @@ void external_cs_manage(struct udevice *dev, bool nen)
 		/* CS value */
 		clrsetbits_le32(MSCC_CPU_SS_FORCE,
 				MSCC_M_CPU_SS_FORCE_SS_FORCE,
-				MSCC_X_CPU_SS_FORCE_SS_FORCE(0xffff));
+				MSCC_F_CPU_SS_FORCE_SS_FORCE(0xffff));
 	}
 	/* CS override drive enable */
 	clrsetbits_le32(MSCC_CPU_SS_FORCE_ENA,
