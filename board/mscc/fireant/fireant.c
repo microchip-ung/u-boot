@@ -140,25 +140,13 @@ int arch_misc_init(void)
 void external_cs_manage(struct udevice *dev, bool enable)
 {
 	u32 cs = spi_chip_select(dev);
-	/* IF_SI0_OWNER, select the owner of the SI interface
-	 * Encoding: 0: SI Slave
-	 *	     1: SI Boot Master
-	 *	     2: SI Master Controller
-	 */
-	if (!enable) {
-		writel(MSCC_M_CPU_SW_MODE_SW_PIN_CTRL_MODE |
-		       MSCC_F_CPU_SW_MODE_SW_SPI_CS_OE(BIT(cs)) |
-		       MSCC_F_CPU_SW_MODE_SW_SPI_CS(BIT(cs)),
-		       MSCC_CPU_SW_MODE);
-		clrsetbits_le32(MSCC_CPU_GENERAL_CTRL,
-				MSCC_M_CPU_GENERAL_CTRL_IF_SI_OWNER,
-				MSCC_F_CPU_GENERAL_CTRL_IF_SI_OWNER(2));
-	} else {
-		writel(0, MSCC_CPU_SW_MODE);
-		clrsetbits_le32(MSCC_CPU_GENERAL_CTRL,
-				MSCC_M_CPU_GENERAL_CTRL_IF_SI_OWNER,
-				MSCC_F_CPU_GENERAL_CTRL_IF_SI_OWNER(1));
-	}
+	u32 mask = BIT(cs);
+	/* CS value */
+	clrsetbits_le32(MSCC_CPU_SS_FORCE,
+			mask, enable ? mask : 0);
+	/* CS drive mask */
+	clrsetbits_le32(MSCC_CPU_SS_FORCE_ENA,
+			mask, enable ? 0 : mask);
 }
 #endif
 
@@ -282,7 +270,7 @@ void boot0(void)
         clrsetbits_le32(MSCC_CPU_SPI_MST_CFG,
 			MSCC_M_CPU_SPI_MST_CFG_CLK_DIV |
 			MSCC_M_CPU_SPI_MST_CFG_FAST_READ_ENA,
-			MSCC_F_CPU_SPI_MST_CFG_CLK_DIV(20) | /* 250Mhz/X */
+			MSCC_F_CPU_SPI_MST_CFG_CLK_DIV(28) | /* 250Mhz/X */
 			MSCC_F_CPU_SPI_MST_CFG_FAST_READ_ENA(1));
 
 	/* Speed up instructions */
