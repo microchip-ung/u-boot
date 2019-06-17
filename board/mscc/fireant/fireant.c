@@ -137,16 +137,34 @@ int arch_misc_init(void)
 #endif
 
 #if defined(CONFIG_DESIGNWARE_SPI)
-void external_cs_manage(struct udevice *dev, bool enable)
+void external_cs_manage(struct udevice *dev, bool nen)
 {
+	bool enable = !nen;
 	u32 cs = spi_chip_select(dev);
-	u32 mask = BIT(cs);
-	/* CS value */
-	clrsetbits_le32(MSCC_CPU_SS_FORCE,
-			mask, enable ? mask : 0);
-	/* CS drive mask */
+	if (enable) {
+		u32 mask = !BIT(cs); /* Active low */
+		/* SI owner */
+		clrsetbits_le32(MSCC_CPU_GENERAL_CTRL,
+				MSCC_M_CPU_GENERAL_CTRL_IF_SI_OWNER,
+				MSCC_F_CPU_GENERAL_CTRL_IF_SI_OWNER(2));
+		/* CS value */
+		clrsetbits_le32(MSCC_CPU_SS_FORCE,
+				MSCC_M_CPU_SS_FORCE_SS_FORCE,
+				MSCC_X_CPU_SS_FORCE_SS_FORCE(mask));
+	} else {
+		/* SI owner */
+		clrsetbits_le32(MSCC_CPU_GENERAL_CTRL,
+				MSCC_M_CPU_GENERAL_CTRL_IF_SI_OWNER,
+				MSCC_F_CPU_GENERAL_CTRL_IF_SI_OWNER(1));
+		/* CS value */
+		clrsetbits_le32(MSCC_CPU_SS_FORCE,
+				MSCC_M_CPU_SS_FORCE_SS_FORCE,
+				MSCC_X_CPU_SS_FORCE_SS_FORCE(0xffff));
+	}
+	/* CS override drive enable */
 	clrsetbits_le32(MSCC_CPU_SS_FORCE_ENA,
-			mask, enable ? 0 : mask);
+			MSCC_M_CPU_SS_FORCE_ENA_SS_FORCE_ENA,
+			MSCC_F_CPU_SS_FORCE_ENA_SS_FORCE_ENA(enable));
 }
 #endif
 
