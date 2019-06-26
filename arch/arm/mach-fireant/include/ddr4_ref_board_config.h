@@ -48,7 +48,7 @@
 #define params_addrmap_column_bits 10
 #define params_tZQCSc 128
 #define params_tRASc_min 33
-#define params_addrmap_row_bits 16
+#define params_addrmap_row_bits 15
 #define params_tRFCc 260
 #define params_tRASc_max 70200
 #define params_tFAW 21000
@@ -62,7 +62,6 @@
 #define params_BL 8
 #define params_reg_ddrc_emr2 0x20
 #define params_tXPc 6
-#define params_addmap_row_bits 15
 #define params_reg_ddrc_emr3 0x0
 #define params_tZQoperc 512
 #define params_tWRc 15
