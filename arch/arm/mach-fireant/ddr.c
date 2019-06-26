@@ -30,7 +30,7 @@ inline static void config_DRAMinit_and_DATAtraining_reg(void);
 inline static void config_ddr34_memory_controller_reg(void);
 
 #define params_2t_enable 0
-#define params_clk_div   6
+#define params_clk_div   CONFIG_DDR_FIREANT_CLK_DIV
 #undef  params_ecc_mode
 #define params_ecc_mode 4
 
@@ -712,6 +712,8 @@ void ddr_setup(void)
 		} else {
 			printascii("DDR up, ECC mode=");
 			printch('0' + params_ecc_mode);
+			printascii(", clk_div=");
+			printhex2(params_clk_div);
 			printch('\n');
 		}
 	} else {

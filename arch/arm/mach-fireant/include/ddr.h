@@ -10,6 +10,12 @@
 
 #include "tc_defines.h"
 
+#if defined (CONFIG_DDR_FIREANT_PCB125)
+#define _MODELNAME _DDR4_VAL_BOARD
+#elif defined (CONFIG_DDR_FIREANT_PCB134)
+#define _MODELNAME _DDR4_REF_BOARD
+#endif
+
 #if _DDR_EMU == 1
 #define _MODEL_NAME _DDR4_EMU
 #endif
