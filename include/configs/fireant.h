@@ -104,8 +104,17 @@
 #define FIREANT_DEFAULT_MTD_ENV    /* Go away */
 #endif
 
+#if defined (CONFIG_DDR_FIREANT_PCB125)
+#define FIREANT_PCB "pcb125"
+#elif defined (CONFIG_DDR_FIREANT_PCB134)
+#define FIREANT_PCB "pcb134"
+#else
+#define FIREANT_PCB "pcbxxx"
+#endif
+
 #define CONFIG_EXTRA_ENV_SETTINGS					\
 	FIREANT_DEFAULT_MTD_ENV						\
+	"pcb=" FIREANT_PCB "\0"						\
 	"console=ttyS0,115200n8\0"					\
 	"rootargs=root=/dev/mtdblock2 rw rootfstype=squashfs\0"		\
 	"bootargs_extra=earlycon=ns16550a,mmio32,0x600100000 loglevel=9\0" \
@@ -113,7 +122,8 @@
 	"loadaddr=0x00000000\0"						\
 	"spi_image_off=0x300100000\0"					\
 	"spi_image_len=0x000800000\0"					\
-	"spiboot=run setup; sf probe; mtdparts; bootm ${spi_image_off}\0" \
+	"spiboot=run setup; sf probe; mtdparts; bootm ${spi_image_off}#${pcb}\0" \
+	"ubupdate=sf probe; sf update 0x10000000 0 0x80000\0"		\
 	"bootdelay=3\0"
 
 #endif
