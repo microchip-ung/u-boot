@@ -194,10 +194,6 @@ int board_init(void)
 #if defined(CONFIG_MULTI_DTB_FIT)
 int board_fit_config_name_match(const char *name)
 {
-#if defined (CONFIG_TARGET_FIREANT_FVP)
-	if (strcmp(name, "fireant_fvp") == 0)
-		return 0;
-#endif
 	if (gd->board_type == BOARD_TYPE_PCB125 &&
 	    strcmp(name, "fireant_pcb125") == 0)
 		return 0;
@@ -205,6 +201,7 @@ int board_fit_config_name_match(const char *name)
 	if (gd->board_type == BOARD_TYPE_PCB134 &&
 	    strcmp(name, "fireant_pcb134") == 0)
 		return 0;
+
 	return -1;
 }
 #endif
@@ -212,8 +209,11 @@ int board_fit_config_name_match(const char *name)
 #if defined(CONFIG_DTB_RESELECT)
 static void do_board_detect(void)
 {
-	/* For now */
+#if defined (CONFIG_DDR_FIREANT_PCB125)
 	gd->board_type = BOARD_TYPE_PCB125;
+#elif defined (CONFIG_DDR_FIREANT_PCB134)
+	gd->board_type = BOARD_TYPE_PCB134;
+#endif	
 }
 
 int embedded_dtb_select(void)

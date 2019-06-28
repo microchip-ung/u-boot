@@ -676,15 +676,47 @@ inline static void config_ddr34_memory_controller_reg(void)
     wr_fld_r_r ( DDR_UMCTL2, UMCTL2_REGS, ECCCFG0, ECC_MODE, params_ecc_mode);                                          
 }
 
+static void ecc_enable_scrubbing(void)
+{
+	/* 1. port_en = 0 */
+	wr_fld_r_r (DDR_UMCTL2, UMCTL2_MP, PCTRL_0, PORT_EN, 0);
+	/* 2. scrub_mode = 1 */
+	wr_fld_r_r (DDR_UMCTL2, UMCTL2_MP, SBRCTL, SCRUB_MODE, 1);
+	/* 3. scrub_interval = 0 */
+	wr_fld_r_r (DDR_UMCTL2, UMCTL2_MP, SBRCTL, SCRUB_INTERVAL, 0);
+	/* 4. Data pattern = 0 */
+	wr_reg     (DDR_UMCTL2, UMCTL2_MP, SBRWDATA0, 0);
+	/* 5. (skip) */
+	/* 6. Enable SBR programming */
+	printch('<');
+	wr_fld_r_r (DDR_UMCTL2, UMCTL2_MP, SBRCTL, SCRUB_EN, 1);
+	/* 7. Poll SBRSTAT.scrub_done */
+	while (rd_fld_r(DDR_UMCTL2, UMCTL2_MP, SBRSTAT, SCRUB_DONE) == 0)
+		;
+	/* 8. Poll SBRSTAT.scrub_busy */
+	while (rd_fld_r(DDR_UMCTL2, UMCTL2_MP, SBRSTAT, SCRUB_BUSY) == 1)
+		;
+	/* 9. Disable SBR programming */
+	wr_fld_r_r (DDR_UMCTL2, UMCTL2_MP, SBRCTL, SCRUB_EN, 0);
+	/* 10. Normal scrub operation, mode = 0, interval = 100 */
+	wr_fld_r_r (DDR_UMCTL2, UMCTL2_MP, SBRCTL, SCRUB_MODE, 0);
+	wr_fld_r_r (DDR_UMCTL2, UMCTL2_MP, SBRCTL, SCRUB_INTERVAL, 100);
+	/* 11. Enable SBR progeramming again  */
+	wr_fld_r_r (DDR_UMCTL2, UMCTL2_MP, SBRCTL, SCRUB_EN, 1);
+	/* 12. Enable AXI port */
+	wr_fld_r_r (DDR_UMCTL2, UMCTL2_MP, PCTRL_0, PORT_EN, 1);
+	printch('>');
+}
+
 #define DDR_BASE 0x700000000
 void ddr_setup(void)
 {
 	int res = DDR_initialization();
 	if (res != 0) {
 		u32 i, val;
-		volatile u32 *ptr = (void*) DDR_BASE;
+		volatile u32 *ptr;
 		if (params_ecc_mode != 0) {
-			memset((void*) ptr, 0, PHYS_SDRAM_1_SIZE);
+			ecc_enable_scrubbing();
 		}
 		for (i = 0, ptr = (void*) DDR_BASE; i < 100; i++, ptr++) {
 			//printch(':');
