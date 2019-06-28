@@ -678,7 +678,8 @@ inline static void config_ddr34_memory_controller_reg(void)
 
 static void ecc_enable_scrubbing(void)
 {
-	/* 1. port_en = 0 */
+	printch('<');
+	/* 1.  Disable AXI port. port_en = 0 */
 	wr_fld_r_r (DDR_UMCTL2, UMCTL2_MP, PCTRL_0, PORT_EN, 0);
 	/* 2. scrub_mode = 1 */
 	wr_fld_r_r (DDR_UMCTL2, UMCTL2_MP, SBRCTL, SCRUB_MODE, 1);
@@ -688,7 +689,6 @@ static void ecc_enable_scrubbing(void)
 	wr_reg     (DDR_UMCTL2, UMCTL2_MP, SBRWDATA0, 0);
 	/* 5. (skip) */
 	/* 6. Enable SBR programming */
-	printch('<');
 	wr_fld_r_r (DDR_UMCTL2, UMCTL2_MP, SBRCTL, SCRUB_EN, 1);
 	/* 7. Poll SBRSTAT.scrub_done */
 	while (rd_fld_r(DDR_UMCTL2, UMCTL2_MP, SBRSTAT, SCRUB_DONE) == 0)
