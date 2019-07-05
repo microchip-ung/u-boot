@@ -21,7 +21,7 @@
 #include <linux/io.h>
 #include "mscc-common.h"
 
-static void mscc_writel(unsigned int offset, void *addr)
+static void mscc_writel(u32 offset, void *addr)
 {
 	if (offset < 32)
 		writel(BIT(offset), addr);
@@ -29,7 +29,7 @@ static void mscc_writel(unsigned int offset, void *addr)
 		writel(BIT(offset % 32), addr + 4);
 }
 
-static unsigned int mscc_readl(unsigned int offset, void *addr)
+static u32 mscc_readl(u32 offset, void *addr)
 {
 	if (offset < 32)
 		return readl(addr);
@@ -175,17 +175,17 @@ static int mscc_pinctrl_register(struct udevice *dev, struct mscc_pinctrl *info)
 static int mscc_gpio_get(struct udevice *dev, unsigned int offset)
 {
 	struct mscc_pinctrl *info = dev_get_priv(dev->parent);
-	unsigned int val;
+	u32 val, mask = BIT(offset % 32);
 
 	if (mscc_readl(offset, info->regs + info->mscc_gpios[MSCC_GPIO_OE]) &
-	    BIT(offset % 32))
+	    mask)
 		val = mscc_readl(offset,
 				 info->regs + info->mscc_gpios[MSCC_GPIO_OUT]);
 	else
 		val = mscc_readl(offset,
 				 info->regs + info->mscc_gpios[MSCC_GPIO_IN]);
 
-	return !!(val & BIT(offset % 32));
+	return !!(val & mask);
 }
 
 static int mscc_gpio_set(struct udevice *dev, unsigned int offset, int value)
@@ -205,7 +205,7 @@ static int mscc_gpio_set(struct udevice *dev, unsigned int offset, int value)
 static int mscc_gpio_get_direction(struct udevice *dev, unsigned int offset)
 {
 	struct mscc_pinctrl *info = dev_get_priv(dev->parent);
-	unsigned int val;
+	u32 val;
 
 	val = mscc_readl(offset, info->regs + info->mscc_gpios[MSCC_GPIO_OE]);
 

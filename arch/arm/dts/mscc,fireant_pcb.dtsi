@@ -59,8 +59,3 @@
 		reg = <0>; /* CS0 */
 	};
 };
-
-&sgpio {
-	status = "okay";
-	mscc,sgpio-ports = <0x00FFFFFF>;
-};
