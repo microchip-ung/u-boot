@@ -50,7 +50,8 @@ struct mscc_pmx_func {
 struct mscc_pinctrl {
 	struct udevice *dev;
 	struct pinctrl_dev *pctl;
-	void __iomem *regs;
+	void __iomem *regs;	/* Enumerated regs */
+	void __iomem *regs_cfg;	/* GPIO config */
 	struct mscc_pmx_func *func;
 	int num_func;
 	const struct mscc_pin_data *mscc_pins;
