@@ -17,10 +17,11 @@
 /* 32-bit register interface */
 #define CONFIG_SYS_NS16550_MEM32
 
-#define CONFIG_ENV_SIZE                 SZ_64K
+#define CONFIG_SYS_CBSIZE               SZ_1K
+#define CONFIG_ENV_SIZE                 SZ_256K
 
 #if defined(CONFIG_ENV_IS_IN_SPI_FLASH) && !defined(CONFIG_ENV_OFFSET)
-#define CONFIG_ENV_OFFSET               (9 * SZ_1M)
+#define CONFIG_ENV_OFFSET               SZ_1M
 #define CONFIG_ENV_SECT_SIZE            CONFIG_ENV_SIZE
 #endif
 
@@ -116,11 +117,11 @@
 	FIREANT_DEFAULT_MTD_ENV						\
 	"pcb=" FIREANT_PCB "\0"						\
 	"console=ttyS0,115200n8\0"					\
-	"rootargs=root=/dev/mtdblock2 rw rootfstype=squashfs\0"		\
-	"bootargs_extra=earlycon=ns16550a,mmio32,0x600100000 loglevel=9\0" \
+	"rootargs=root=/dev/mtdblock4 rw rootfstype=squashfs\0"		\
+	"bootargs_extra=earlycon=ns16550a,mmio32,0x600100000 uio_pdrv_genirq.of_id=generic-uio loglevel=9\0" \
 	"setup=setenv bootargs console=${console} ${mtdparts} ${rootargs} ${bootargs_extra}\0" \
 	"loadaddr=0x00000000\0"						\
-	"spi_image_off=0x300100000\0"					\
+	"spi_image_off=0x300180000\0"					\
 	"spi_image_len=0x000800000\0"					\
 	"spiboot=run setup; sf probe; mtdparts; bootm ${spi_image_off}#${pcb}\0" \
 	"ubupdate=sf probe; sf update 0x10000000 0 0x80000\0"		\
