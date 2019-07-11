@@ -79,7 +79,7 @@
 
 		gpio: pinctrl@6110101e0 {
 			compatible = "mscc,fireant-pinctrl";
-			reg = <6 0x110101e0 0x90>;
+			reg = <6 0x110101e0 0x90>, <6 0x10508010 0x100>;
 			gpio-controller;
 			#gpio-cells = <2>;
 			gpio-ranges = <&gpio 0 0 64>;
@@ -92,6 +92,11 @@
 			sgpio1_pins: sgpio1-pins {
 				pins = "GPIO_4", "GPIO_5", "GPIO_12", "GPIO_13";
 				function = "sio1";
+			};
+
+                        i2c_pins: i2c-pins {
+				pins = "GPIO_14", "GPIO_15";
+				function = "twi";
 			};
 
 			sgpio2_pins: sgpio2-pins {
@@ -113,6 +118,35 @@
 				pins = "GPIO_23", "GPIO_24";
 				function = "uart3";
 			};
+		};
+
+                i2c0: i2c@600101000 {
+			compatible = "snps,designware-i2c";
+			status = "disabled";
+			pinctrl-0 = <&i2c_pins>;
+			pinctrl-names = "default";
+			reg = <6 0x00101000 0x100>;
+			#address-cells = <1>;
+			#size-cells = <0>;
+			i2c-sda-hold-time-ns = <300>;
+			clock-frequency = <100000>;
+			clocks = <&ahb_clk>;
+		};
+
+		i2c0_imux: i2c0-imux@0 {
+			compatible = "i2c-mux-gpio";
+			status = "disabled";
+			#address-cells = <1>;
+			#size-cells = <0>;
+			i2c-parent = <&i2c0>;
+		};
+
+		i2c0_emux: i2c0-emux@0 {
+			compatible = "i2c-mux-gpio";
+			status = "disabled";
+			#address-cells = <1>;
+			#size-cells = <0>;
+			i2c-parent = <&i2c0>;
 		};
 
                 sgpio: gpio@61101036c {

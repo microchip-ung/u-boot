@@ -190,11 +190,9 @@ static int mscc_gpio_get(struct udevice *dev, unsigned int offset)
 	u32 val, mask = BIT(offset % 32);
 
 	if (mscc_readl(offset, mscc_regaddr(info, MSCC_GPIO_OE)) & mask)
-		val = mscc_readl(offset,
-				 mscc_regaddr(info, MSCC_GPIO_OUT));
+		val = mscc_readl(offset, mscc_regaddr(info, MSCC_GPIO_OUT));
 	else
-		val = mscc_readl(offset,
-				 mscc_regaddr(info, MSCC_GPIO_IN));
+		val = mscc_readl(offset, mscc_regaddr(info, MSCC_GPIO_IN));
 
 	return !!(val & mask);
 }
