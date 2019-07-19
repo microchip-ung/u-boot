@@ -8,74 +8,68 @@
 #include <command.h>
 
 #include "mscc_fa_regs_cpu.h"
+#include "mscc_fa_regs_devcpu_gcb.h"
 #include "mscc_fa_regs_pciephywrap.h"
 #include "mscc_fa_regs_pcie_dm_ep.h"
 #include "mscc_fa_regs_sdpcie_pma.h"
 #include "mscc_fa_regs_sdpcie_phy.h"
 
-#define IOTRACE 1
+static unsigned int write_delay, quiet;
 
-static inline u32 reg_read(void * addr)
+static inline u32 reg_read(void * addr, const char *name)
 {
 	u32 val;
 
-#if defined(IOTRACE)
-	printch('R');
-	printhex2(((u64)addr) >> 32);
-	printhex8((ulong) addr);
-	printch('=');
-#endif
+	if (!quiet) {
+		printf("R,%s(0x%08llx)=", name, (u64)addr);
+	}
 	val = readl(addr);
-#if defined(IOTRACE)
-	printhex8(val);
-	printch('\n');
-#endif
+	if (!quiet) {
+		printf("0x%08x\n", val);
+	}
 	return val;
 }
 
-static inline void reg_write(u32 val, void * addr)
+static inline void reg_write(u32 val, void * addr, const char *name)
 {
-#if defined(IOTRACE)
-	printch('W');
-	printhex2(((u64)addr) >> 32);
-	printhex8((ulong) addr);
-	printch(',');
-	printhex8(val);
-#endif
+	if (!quiet) {
+		printf("W,%s(0x%08llx)=0x%08x", name, (u64)addr, val);
+	}
 	writel(val, addr);
 	dmb();
-#if defined(IOTRACE)
-	printch('\n');
-#endif
+	if (write_delay)
+		udelay(write_delay * 1000);
+	if (!quiet) {
+		printch('\n');
+	}
 }
+
+#define regname(tgt, reg)  #tgt ":" #reg
+#define fldname(tgt, reg, fld)  #tgt ":" #reg ":" #fld
 
 // write field, source shadow, destination reg
 #define expect_fld(tgt,reg,fld,fld_val) \
 	{								\
-		u32 val, retry = 100;					\
-		printascii("E;" #tgt ":" #reg ":" #fld "=");		\
-		printhex4(fld_val);					\
+		u32 val;						\
+		printascii("E;" fldname(tgt, reg, fld) "=");		\
+		printhex2(fld_val);					\
 		printch(';');						\
-		while (MSCC_X_##tgt##_##reg##_##fld((val = readl(MSCC_##tgt##_##reg))) \
+		if (MSCC_X_##tgt##_##reg##_##fld((val = readl(MSCC_##tgt##_##reg))) \
 		       != fld_val) {					\
-			printhex8(val);					\
-			printch('.');					\
-			if(--retry == 0) {				\
-				printascii("FAIL\n");			\
-				return -1;				\
-			}						\
+			printhex2(val);					\
+			printch('!');					\
+			printascii("FAIL\n");				\
+		} else {						\
+			printascii("OK\n");				\
 		}							\
-		printascii("OK:");					\
-		printhex8(val);						\
-		printch('\n');						\
 	}
 
 // write register
 #define wr_reg(tgt,reg,val) \
-	reg_write(val,MSCC_##tgt##_##reg)
+	reg_write(val, MSCC_##tgt##_##reg, regname(tgt, reg))
 
 #define rd_reg(tgt,reg) \
-	reg_read(MSCC_##tgt##_##reg)
+	reg_read(MSCC_##tgt##_##reg, regname(tgt, reg))
 
 // write field, source shadow, destination shadow
 #define wr_fld_s_s(shadow_val,tgt,reg,fld,fld_val) \
@@ -89,17 +83,53 @@ static inline void reg_write(u32 val, void * addr)
 #define wr_fld(tgt,reg,fld,fld_val) \
     wr_fld_s_r(rd_reg(tgt,reg),tgt,reg,fld,fld_val)
 
+#define print_reg(tgt,reg)				\
+	{						\
+		printascii(#tgt ":" #reg "="); \
+		printhex8(readl(MSCC_##tgt##_##reg));	\
+		printch('\n');				\
+	}
+
 static void msleep(int n)
 {
-	printch('P');
-	printch('<');
-	printhex8(n);
+	if (!quiet) {
+		printf("msleep(%d)", n);
+	}
 	udelay(n * 1000);
-	printch('>');
+	if (!quiet) {
+		printch('\n');
+	}
 }
 
 static int do_pcie(cmd_tbl_t *cmdtp, int flag, int argc, char * const argv[])
 {
+	argv++, argc--;
+
+	quiet = write_delay = 0;
+	while (argc) {
+		if (strlen(argv[0]) == 2 && argv[0][0] == '-') {
+			switch (argv[0][1]) {
+			case 'q':
+				quiet++;
+				break;
+			case 'h':
+				return CMD_RET_USAGE;
+			default:
+				printf("Illegal option: %s\n", argv[0]);
+				return CMD_RET_USAGE;
+			}
+			argv++, argc--;
+		} else {
+			break;
+		}
+	}
+
+	if (argc == 1) {
+		write_delay = simple_strtoul(argv[0], NULL, 10);
+		printf("Using write-delay of %u msec\n", write_delay);
+	}
+
+	printascii("Releasing reset to the PCIe PHY register block\n");
 	wr_fld(PCIEPHYWRAP, PCIE_PHY_CFG, EXT_CFG_RST, 0);
 	msleep(1000);
 	/* Setting up PCS registers different than default according to GUC config application note v002 */
@@ -173,6 +203,7 @@ static int do_pcie(cmd_tbl_t *cmdtp, int flag, int argc, char * const argv[])
 	wr_fld(SDPCIE_PMA, PMA_CMU_42, R_LOL_RESET, 0);
 	msleep(100);
 	expect_fld(SDPCIE_PMA, PMA_CMU_E0, PLL_LOL_UDL, 0);
+	print_reg(SDPCIE_PMA, PMA_CMU_E0);
 	/* Config application note Table 2.1-6 */
 	wr_reg(SDPCIE_PMA, PMA_CMU_FF, 1);
 	wr_fld(SDPCIE_PMA, PMA_LANE_42, CFG_CDR_KF_GEN1_2_0, 1);
@@ -353,23 +384,23 @@ static int do_pcie(cmd_tbl_t *cmdtp, int flag, int argc, char * const argv[])
 	wr_fld(SDPCIE_PMA, PMA_LANE_AE, CFG_ITX_IPDRIVER_BASE_GEN4, 0x3);
 	wr_fld(SDPCIE_PMA, PMA_LANE_52, CFG_IBIAS_TUNE_RESERVE_5_0, 0x3F);
 	/* ibias_tune registers not present for gen2-4 modes */
-	/* Settings for RX DFE - Move to end? */
-	wr_reg(SDPCIE_PMA, PMA_CMU_FF, 1);
-	wr_fld(SDPCIE_PMA, PMA_LANE_23, CFG_EN_DFEDIG, 0x1);
-	wr_fld(SDPCIE_PMA, PMA_LANE_34, CFG_EN_DFEDIG_GEN2, 0x1);
-	wr_fld(SDPCIE_PMA, PMA_LANE_34, CFG_EN_DFEDIG_GEN3, 0x1);
-	wr_fld(SDPCIE_PMA, PMA_LANE_34, CFG_EN_DFEDIG_GEN4, 0x1);
-	wr_fld(SDPCIE_PMA, PMA_LANE_1B, CFG_HOLD_DFE, 0x0);
-	wr_fld(SDPCIE_PMA, PMA_LANE_23, CFG_DFECK_EN, 0x1);
-	wr_fld(SDPCIE_PMA, PMA_LANE_23, CFG_DFE_PD, 0x0);
-	wr_fld(SDPCIE_PMA, PMA_LANE_22, CFG_DFETAP_EN_5_1, 0x1f);
-	wr_fld(SDPCIE_PMA, PMA_LANE_23, CFG_ERRAMP_PD, 0x0);
-	wr_fld(SDPCIE_PMA, PMA_LANE_1A, CFG_PI_DFE_EN, 0x1);
-	wr_fld(SDPCIE_PMA, PMA_LANE_30, CFG_SUMMER_EN, 0x1);
-	wr_fld(SDPCIE_PMA, PMA_LANE_31, CFG_RSTN_DFEDIG_GEN1, 0x1);
-	wr_fld(SDPCIE_PMA, PMA_LANE_BE, CFG_RSTN_DFEDIG_GEN2, 0x1);
-	wr_fld(SDPCIE_PMA, PMA_LANE_BE, CFG_RSTN_DFEDIG_GEN3, 0x1);
-	wr_fld(SDPCIE_PMA, PMA_LANE_BE, CFG_RSTN_DFEDIG_GEN4, 0x1);
+	/* # Settings for RX DFE - Move to end? */
+	/* erf_wr -u sdpcie_pma pma_cmu_ff 1; # Switch to pma_lane registers */
+	/* erf_wr -u SDPCIE_PMA pma_lane_23 cfg_en_dfedig      0x1 */
+	/* erf_wr -u SDPCIE_PMA pma_lane_34 cfg_en_dfedig_gen2 0x1 */
+	/* erf_wr -u SDPCIE_PMA pma_lane_34 cfg_en_dfedig_gen3 0x1 */
+	/* erf_wr -u SDPCIE_PMA pma_lane_34 cfg_en_dfedig_gen4 0x1 */
+	/* erf_wr -u SDPCIE_PMA pma_lane_1b cfg_hold_dfe       0x0 */
+	/* erf_wr -u SDPCIE_PMA pma_lane_23 cfg_dfeck_en       0x1 */
+	/* erf_wr -u SDPCIE_PMA pma_lane_23 cfg_dfe_pd         0x0 */
+	/* erf_wr -u SDPCIE_PMA pma_lane_22 cfg_dfetap_en_5_1  0x1f */
+	/* erf_wr -u SDPCIE_PMA pma_lane_23 cfg_erramp_pd      0x0 */
+	/* erf_wr -u SDPCIE_PMA pma_lane_1a cfg_pi_dfe_en      0x1 */
+	/* erf_wr -u SDPCIE_PMA pma_lane_30 cfg_summer_en      0x1 */
+	/* erf_wr -u SDPCIE_PMA pma_lane_31 cfg_rstn_dfedig_gen1    0x1 */
+	/* erf_wr -u SDPCIE_PMA pma_lane_be cfg_rstn_dfedig_gen2    0x1 */
+	/* erf_wr -u SDPCIE_PMA pma_lane_be cfg_rstn_dfedig_gen3    0x1 */
+	/* erf_wr -u SDPCIE_PMA pma_lane_be cfg_rstn_dfedig_gen4    0x1 */
 	/* Reset oscal after configuration */
 	wr_reg(SDPCIE_PMA, PMA_CMU_FF, 1);
 	wr_fld(SDPCIE_PMA, PMA_LANE_0B, CFG_RESETB_OSCAL_AFE, 0);
@@ -378,6 +409,7 @@ static int do_pcie(cmd_tbl_t *cmdtp, int flag, int argc, char * const argv[])
 	wr_fld(SDPCIE_PMA, PMA_LANE_83, R_CDR_RSTN, 0);
 	wr_fld(SDPCIE_PMA, PMA_LANE_83, R_CDR_RSTN, 1);
 	/* Enable PCIe controller */
+	printascii("Enable PCIe controller\n");
 	/* Setup PCIe controller - script from Ioannis */
 	/* Set PCIe controller to endpoint mode */
 	wr_fld(CPU, PCIERST_CFG, POWERONRST_VAL, 0);
@@ -387,7 +419,6 @@ static int do_pcie(cmd_tbl_t *cmdtp, int flag, int argc, char * const argv[])
 	expect_fld(CPU, PCIERST_CFG, POWERONRST_FORCE, 1);
 	wr_fld(CPU, PCIERST_CFG, POWERONRST_FORCE, 0);
 	expect_fld(CPU, PCIERST_CFG, POWERONRST_FORCE, 0);
-	msleep(200);
 	/* Setting speed to PCIe Gen1 only - remove if all speeds  should be supported */
 	wr_fld(PCIE_DM_EP, PF0_PCIE_CAP_LINK_CAPABILITIES_REG, LINK_CAPABILITIES_REG_PCIE_CAP_MAX_LINK_SPEED, 0x1);
 	/* Disable link initialization and training - This step was not done in simulation. Instead the VIP initialization was invoked after the PCIe IP was configured. */
@@ -400,8 +431,11 @@ static int do_pcie(cmd_tbl_t *cmdtp, int flag, int argc, char * const argv[])
 	/* Enable link initialization and training - This step was not done in simulation. Instead the VIP initialization was invoked after the PCIe IP was configured. */
 	wr_fld(CPU, PCIE_CFG, LTSSM_DIS, 0);
 	msleep(2000);
+	printascii("Check PCIE CMU for lol\n");
 	wr_reg(SDPCIE_PMA, PMA_CMU_FF, 0);
 	expect_fld(SDPCIE_PMA, PMA_CMU_E0, PLL_LOL_UDL, 0);
+	print_reg(SDPCIE_PMA, PMA_CMU_E0);
+	printascii("Checking PCIe RX lol\n");
 	wr_reg(SDPCIE_PMA, PMA_CMU_FF, 1);
 	wr_fld(SDPCIE_PMA, PMA_LANE_7C, R_DLOL_EN, 1);
 	/*erf_wr sdpcie_pma pma_lane_82 r_lol_reset 1 */
@@ -409,14 +443,16 @@ static int do_pcie(cmd_tbl_t *cmdtp, int flag, int argc, char * const argv[])
 	wr_fld(SDPCIE_PMA, PMA_LANE_84, R_LOL_CLR, 1);
 	wr_fld(SDPCIE_PMA, PMA_LANE_84, R_LOL_CLR, 0);
 	msleep(1000);
+	print_reg(SDPCIE_PMA, PMA_LANE_DF);
+	msleep(2000);
+	printascii("Checking PCIs link status\n");
+	print_reg(CPU, PCIE_STAT);
 
-	printf("PCIe is initialized");
-
-	return 0;
+	return CMD_RET_SUCCESS;
 }
 
 U_BOOT_CMD(
-	pcie,	4,	0,	do_pcie,
+	pcie,	3,	0,	do_pcie,
 	"init pcie",
-	""
+	"[-q] [write-delay-ms]"
 );
