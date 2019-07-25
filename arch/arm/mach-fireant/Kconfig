@@ -6,9 +6,6 @@ choice
 config TARGET_FIREANT_REAL
 	bool "FireAnt raw metal"
 
-config TARGET_FIREANT_FVP
-	bool "FireAnt on DS-5 FVP"
-
 config TARGET_FIREANT_VELOCE
 	bool "FireAnt on Veloce"
 

@@ -26,14 +26,6 @@ enum {
 
 static struct mm_region fa_mem_map[] = {
 	{
-#if defined(CONFIG_TARGET_FIREANT_FVP)
-		.virt = PHYS_SRAM_ADDR,
-		.phys = PHYS_SRAM_ADDR,
-		.size = PHYS_SRAM_SIZE,
-		.attrs = PTE_BLOCK_MEMTYPE(MT_NORMAL) |
-			 PTE_BLOCK_INNER_SHARE
-	}, {
-#endif
 		.virt = PHYS_SDRAM_1,
 		.phys = PHYS_SDRAM_1,
 		.size = PHYS_SDRAM_1_SIZE,
@@ -52,15 +44,6 @@ static struct mm_region fa_mem_map[] = {
 		.attrs = PTE_BLOCK_MEMTYPE(MT_DEVICE_NGNRNE) |
 			 PTE_BLOCK_NON_SHARE |
 			 PTE_BLOCK_PXN | PTE_BLOCK_UXN
-#if defined(CONFIG_TARGET_FIREANT_FVP)
-	}, {
-		.virt = V2M_PA_CS3,
-		.phys = V2M_PA_CS3,
-		.size = SZ_64M,
-		.attrs = PTE_BLOCK_MEMTYPE(MT_DEVICE_NGNRNE) |
-			 PTE_BLOCK_NON_SHARE |
-			 PTE_BLOCK_PXN | PTE_BLOCK_UXN
-#endif
 	}, {
 		/* List terminator */
 		0,
@@ -271,13 +254,12 @@ int arch_cpu_init(void)
 	printch('c');
 #endif
 
-#if !defined(CONFIG_TARGET_FIREANT_FVP)
 	/* Mysterious CTX init...  */
 	writel(0, 0x600109008);	/* Low */
 	writel(0, 0x60010900C);	/* Hi */
 	writel(1, 0x600109000);	/* Enable */
 	printch('t');
-#endif
+
 	return 0;
 }
 

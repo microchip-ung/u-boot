@@ -32,15 +32,10 @@
 #define PHYS_SPI			0x300000000
 #define PHYS_NAND			0x400000000
 #define PHYS_DEVICE_REG			0x600000000
-#if defined(CONFIG_TARGET_FIREANT_FVP)
-#define PHYS_DDR			 0x80000000
-#define PHYS_SDRAM_1_SIZE		 SZ_2G
-#else
 #define PHYS_DDR			 0x00000000
 // NB: Veloce has more memory, but starts thrashing > ??? Mb
 // Real target has 2/4 GiB
 #define PHYS_SDRAM_1_SIZE		SZ_2G
-#endif
 #define PHYS_PCIE_TARGET		0x900000000
 
 #define PHYS_SDRAM_1                    PHYS_DDR
@@ -61,45 +56,18 @@
 
 #define CONFIG_GICV3
 #ifdef CONFIG_GICV3
-#if defined(CONFIG_TARGET_FIREANT_FVP)
-#define GICD_BASE                       (0x2f000000)
-#define GICR_BASE                       (0x2f100000)
-#else
 #define GICD_BASE                       (0x600300000)
 #define GICR_BASE                       (0x600340000)
 #endif
-#endif
 
-#if defined(CONFIG_TARGET_FIREANT_FVP)
-#define COUNTER_FREQUENCY		(0x1800000)	/* 24MHz */
-#else
 #define COUNTER_FREQUENCY		(0xFA00000)	/* 250MHz */
-#endif
-
-#if defined(CONFIG_TARGET_FIREANT_FVP)
-#define V2M_PA_CS3			0x1c000000
-#endif
 
 #define CONFIG_BOARD_TYPES
 
-#if defined(CONFIG_TARGET_FIREANT_FVP)
-#define PHYS_SRAM_ADDR			0x004000000
-#define PHYS_SRAM_SIZE			SZ_256K
-#else
 #define PHYS_SRAM_ADDR			0x630000000
 #define PHYS_SRAM_SIZE			SZ_64K
 #define CONFIG_ENABLE_ARM_SOC_BOOT0_HOOK
 #define BOOT0_SP_ADDR			(PHYS_SRAM_ADDR + PHYS_SRAM_SIZE)
-#endif
-
-#if defined(CONFIG_TARGET_FIREANT_FVP)
-
-#define CONFIG_EXTRA_ENV_SETTINGS					\
-	"bootargs=console=ttyAMA0,115200 earlycon=pl011,0x1C090000,115200n8 " \
-	"root=/dev/ram0 rw rootfstype=squashfs loglevel=9\0"		\
-	"bootcmd=bootm 0x90000000\0"					\
-	"bootdelay=3\0"
-#else
 
 #if defined(CONFIG_MTDIDS_DEFAULT) && defined(CONFIG_MTDPARTS_DEFAULT)
 #define FIREANT_DEFAULT_MTD_ENV			      \
@@ -130,7 +98,5 @@
 	"spiboot=run setup; sf probe; mtdparts; bootm ${spi_image_off}#${pcb}\0" \
 	"ubupdate=sf probe; sf update 0x10000000 0 0x80000\0"		\
 	"bootdelay=3\0"
-
-#endif
 
 #endif	/* __INCL_INCLUDE_CONFIGS_FIREANT__ */
