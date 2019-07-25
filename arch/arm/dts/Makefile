@@ -197,8 +197,7 @@ dtb-$(CONFIG_ARCH_MVEBU) +=			\
 
 dtb-$(CONFIG_TARGET_FIREANT) += \
 	fireant_pcb125.dtb \
-	fireant_pcb134.dtb \
-	fireant_fvp.dtb
+	fireant_pcb134.dtb
 dtb-$(CONFIG_ARCH_UNIPHIER_LD11) += \
 	uniphier-ld11-global.dtb \
 	uniphier-ld11-ref.dtb
