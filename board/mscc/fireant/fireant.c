@@ -4,6 +4,7 @@
  */
 
 #include <common.h>
+#include <miiphy.h>
 #include <asm/armv8/mmu.h>
 #include <asm/io.h>
 #include <linux/sizes.h>
@@ -57,7 +58,22 @@ void reset_cpu(ulong ignore)
 	writel(MSCC_M_DEVCPU_GCB_SOFT_RST_SOFT_CHIP_RST, MSCC_DEVCPU_GCB_SOFT_RST);
 }
 
-static inline void mscc_gpio_set_alternate(int gpio, int mode)
+int board_phy_config(struct phy_device *phydev)
+{
+	printf("board_phy_config\n");
+	if (gd->board_type == BOARD_TYPE_PCB134) {
+		printf("board_phy_config: phy_write\n");
+		phy_write(phydev, 0, 31, 0x10);
+		phy_write(phydev, 0, 18, 0x80F0);
+		while (phy_read(phydev, 0, 18) & 0x8000)
+			;
+		phy_write(phydev, 0, 31, 0);
+	}
+
+	return 0;
+}
+
+static inline void mscc_gpio_set_alternate_0(int gpio, int mode)
 {
 	u32 mask = BIT(gpio);
 	u32 val0, val1;
@@ -79,6 +95,38 @@ static inline void mscc_gpio_set_alternate(int gpio, int mode)
 	}
 	writel(val0, MSCC_DEVCPU_GCB_GPIO_ALT(0));
 	writel(val1, MSCC_DEVCPU_GCB_GPIO_ALT(1));
+}
+
+static inline void mscc_gpio_set_alternate_1(int gpio, int mode)
+{
+	u32 mask = BIT(gpio);
+	u32 val0, val1;
+
+	val0 = readl(MSCC_DEVCPU_GCB_GPIO_ALT1(0));
+	val1 = readl(MSCC_DEVCPU_GCB_GPIO_ALT1(1));
+	if (mode == 1) {
+		val0 |= mask;
+		val1 &= ~mask;
+	} else if (mode == 2) {
+		val0 &= ~mask;
+		val1 |= mask;
+	} else if (mode == 3) {
+		val0 |= mask;
+		val1 |= mask;
+	} else {
+		val0 &= ~mask;
+		val1 &= ~mask;
+	}
+	writel(val0, MSCC_DEVCPU_GCB_GPIO_ALT1(0));
+	writel(val1, MSCC_DEVCPU_GCB_GPIO_ALT1(1));
+}
+
+static inline void mscc_gpio_set_alternate(int gpio, int mode)
+{
+	if (gpio < 32)
+		mscc_gpio_set_alternate_0(gpio, mode);
+	else
+		mscc_gpio_set_alternate_1(gpio - 32, mode);
 }
 
 #ifdef CONFIG_DEBUG_UART_BOARD_INIT

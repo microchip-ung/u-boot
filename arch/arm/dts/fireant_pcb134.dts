@@ -11,152 +11,29 @@
 	compatible = "mscc,fireant-pcb134", "mscc,fireant";
 };
 
-&i2c0 {
-	status = "okay";
-};
-
 &gpio {
-	i2cmux_pins_i: i2cmux-pins-i {
-		pins = "GPIO_16", "GPIO_17", "GPIO_18", "GPIO_19",
-		       "GPIO_20", "GPIO_22", "GPIO_36", "GPIO_35",
-		       "GPIO_50", "GPIO_51", "GPIO_56", "GPIO_57";
-		function = "twi_scl_m";
-		output-low;
-	};
-	i2cmux_pins_e: i2cmux-pins-e {
-		pins = "GPIO_54", "GPIO_55", "GPIO_60", "GPIO_61";
-		function = "gpio";
-		output-low;
-		drive-strength = <1>;
+	miim3_pins: miim3-pins {
+		pins = "GPIO_52", "GPIO_53";
+		function = "miim3";
 	};
 };
 
-&i2c0_imux {
+&mdio3 {
 	status = "okay";
-	pinctrl-0 = <&i2cmux_pins_i>;
+	pinctrl-0 = <&miim3_pins>;
 	pinctrl-names = "default";
-	mux-gpios = <&gpio 16 GPIO_ACTIVE_HIGH
-		     &gpio 17 GPIO_ACTIVE_HIGH
-		     &gpio 18 GPIO_ACTIVE_HIGH
-		     &gpio 19 GPIO_ACTIVE_HIGH
-		     &gpio 20 GPIO_ACTIVE_HIGH
-		     &gpio 22 GPIO_ACTIVE_HIGH
-		     &gpio 36 GPIO_ACTIVE_HIGH
-		     &gpio 35 GPIO_ACTIVE_HIGH
-		     &gpio 50 GPIO_ACTIVE_HIGH
-		     &gpio 51 GPIO_ACTIVE_HIGH
-		     &gpio 56 GPIO_ACTIVE_HIGH
-		     &gpio 57 GPIO_ACTIVE_HIGH>;
-	idle-state = <0>;
-	i2c@sfp1 {
-		reg = <0x001>;
-		#address-cells = <1>;
-		#size-cells = <0>;
-	};
-	i2c@sfp2 {
-		reg = <0x002>;
-		#address-cells = <1>;
-		#size-cells = <0>;
-	};
-	i2c@sfp3 {
-		reg = <0x004>;
-		#address-cells = <1>;
-		#size-cells = <0>;
-	};
-	i2c@sfp4 {
-		reg = <0x008>;
-		#address-cells = <1>;
-		#size-cells = <0>;
-	};
-	i2c@sfp5 {
-		reg = <0x010>;
-		#address-cells = <1>;
-		#size-cells = <0>;
-	};
-	i2c@sfp6 {
-		reg = <0x020>;
-		#address-cells = <1>;
-		#size-cells = <0>;
-	};
-	i2c@sfp7 {
-		reg = <0x040>;
-		#address-cells = <1>;
-		#size-cells = <0>;
-	};
-	i2c@sfp8 {
-		reg = <0x080>;
-		#address-cells = <1>;
-		#size-cells = <0>;
-	};
-	i2c@sfp9 {
-		reg = <0x100>;
-		#address-cells = <1>;
-		#size-cells = <0>;
-	};
-	i2c@sfp10 {
-		reg = <0x200>;
-		#address-cells = <1>;
-		#size-cells = <0>;
-	};
-	i2c@sfp11 {
-		reg = <0x400>;
-		#address-cells = <1>;
-		#size-cells = <0>;
-	};
-	i2c@sfp12 {
-		reg = <0x800>;
-		#address-cells = <1>;
-		#size-cells = <0>;
+	phy0: ethernet-phy@28 {
+		reg = <28>;
 	};
 };
 
-&i2c0_emux {
+&switch {
 	status = "okay";
-	pinctrl-0 = <&i2cmux_pins_e>;
-	pinctrl-names = "default";
-	mux-gpios = <&gpio 55 GPIO_ACTIVE_HIGH
-		     &gpio 60 GPIO_ACTIVE_HIGH
-		     &gpio 61 GPIO_ACTIVE_HIGH
-		     &gpio 54 GPIO_ACTIVE_HIGH>;
-	idle-state = <0x8>;
-	i2c@sfp13 {
-		reg = <0x0>;
-		#address-cells = <1>;
-		#size-cells = <0>;
-	};
-	i2c@sfp14 {
-		reg = <0x1>;
-		#address-cells = <1>;
-		#size-cells = <0>;
-	};
-	i2c@sfp15 {
-		reg = <0x2>;
-		#address-cells = <1>;
-		#size-cells = <0>;
-	};
-	i2c@sfp16 {
-		reg = <0x3>;
-		#address-cells = <1>;
-		#size-cells = <0>;
-	};
-	i2c@sfp17 {
-		reg = <0x4>;
-		#address-cells = <1>;
-		#size-cells = <0>;
-	};
-	i2c@sfp18 {
-		reg = <0x5>;
-		#address-cells = <1>;
-		#size-cells = <0>;
-	};
-	i2c@sfp19 {
-		reg = <0x6>;
-		#address-cells = <1>;
-		#size-cells = <0>;
-	};
-	i2c@sfp20 {
-		reg = <0x7>;
-		#address-cells = <1>;
-		#size-cells = <0>;
+	ethernet-ports {
+		port0: port@64 {
+			reg = <64>;
+			phy-handle = <&phy0>;
+			//phys = <&serdes_hsio 64 SERDES6G(0) PHY_MODE_SGMII>;
+		};
 	};
 };

@@ -160,5 +160,60 @@
 			#gpio-cells = <2>;
 			gpio-ranges = <&sgpio 0 0 64>;
 		};
+
+		switch: switch@0 {
+			compatible = "mscc,vsc7558-switch";
+			reg = <6 0x10128000 0xc000>, // DEV5G_64
+			      <6 0x11900000 0x100000>, // ANA_AC
+			      <6 0x11400000 0x100000>, // ANA_CL
+			      <6 0x11800000 0x100000>, // ANA_L2
+			      <6 0x10600000 0x10000>,  // ASM
+			      <6 0x11060000 0x00000>,  // LRN
+			      <6 0x110b0000 0x10000>,  // QFWD
+			      <6 0x11030000 0x20000>,  // DEVCPU_QS
+			      <6 0x110a0000 0x10000>,  // QSYS
+			      <6 0x11600000 0x80000>;  // REW
+			reg-names = "port0",
+				    "ana_ac", "ana_cl",
+				    "ana_l2", "asm", "lrn", "qfwd",
+				    "qs", "qsys", "rew";
+
+			ethernet-ports {
+				#address-cells = <1>;
+				#size-cells = <0>;
+			};
+		};
+
+		mdio0: mdio@6110102b0 {
+			#address-cells = <1>;
+			#size-cells = <0>;
+			compatible = "mscc,fireant-miim";
+			reg = <6 0x110102b0 0x24>;
+			status = "disabled";
+		};
+
+		mdio1: mdio@110102d4 {
+			#address-cells = <1>;
+			#size-cells = <0>;
+			compatible = "mscc,fireant-miim";
+			reg = <6 0x110102d4 0x24>;
+			status = "disabled";
+		};
+
+		mdio2: mdio@6110102f8 {
+			#address-cells = <1>;
+			#size-cells = <0>;
+			compatible = "mscc,fireant-miim";
+			reg = <6 0x110102f8 0x24>;
+			status = "disabled";
+		};
+
+		mdio3: mdio@61101031c {
+			#address-cells = <1>;
+			#size-cells = <0>;
+			compatible = "mscc,fireant-miim";
+			reg = <6 0x1101031c 0x24>;
+			status = "disabled";
+		};
 	};
 };
