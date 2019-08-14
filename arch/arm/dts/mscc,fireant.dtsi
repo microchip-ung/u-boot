@@ -163,7 +163,7 @@
 
 		switch: switch@0 {
 			compatible = "mscc,vsc7558-switch";
-			reg = <6 0x10128000 0xc000>, // DEV5G_64
+			reg = <6 0x10124000 0x4000>,   // DEV2G5_64
 			      <6 0x11900000 0x100000>, // ANA_AC
 			      <6 0x11400000 0x100000>, // ANA_CL
 			      <6 0x11800000 0x100000>, // ANA_L2
@@ -172,11 +172,16 @@
 			      <6 0x110b0000 0x10000>,  // QFWD
 			      <6 0x11030000 0x20000>,  // DEVCPU_QS
 			      <6 0x110a0000 0x10000>,  // QSYS
-			      <6 0x11600000 0x80000>;  // REW
+			      <6 0x11600000 0x80000>,  // REW
+			      <6 0x11a00000 0x80000>,  // VOP
+			      <6 0x10504000 0x80000>,  // DSM
+			      <6 0x112c0000 0x80000>,  // EACL
+			      <6 0x11080000 0x80000>;  // VCAP_SUPER
 			reg-names = "port0",
 				    "ana_ac", "ana_cl",
 				    "ana_l2", "asm", "lrn", "qfwd",
-				    "qs", "qsys", "rew";
+				    "qs", "qsys", "rew",
+				    "vop", "dsm", "eacl", "vcap_super";
 
 			ethernet-ports {
 				#address-cells = <1>;

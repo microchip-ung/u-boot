@@ -33,7 +33,7 @@
 		port0: port@64 {
 			reg = <64>;
 			phy-handle = <&phy0>;
-			//phys = <&serdes_hsio 64 SERDES6G(0) PHY_MODE_SGMII>;
+			phys = <0x44 0x3339>;
 		};
 	};
 };
