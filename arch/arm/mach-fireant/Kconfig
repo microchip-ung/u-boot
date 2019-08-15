@@ -37,3 +37,6 @@ config DDR_FIREANT_CLK_DIV
 		16: 156.25MHz
 		20: 125MHz"
 
+config FIREANT_SYMREG
+	bool "Enable symbolic register access"
+	default y

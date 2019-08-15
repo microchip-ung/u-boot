@@ -4,3 +4,4 @@
 #
 
 obj-y	= ddr.o
+obj-$(CONFIG_FIREANT_SYMREG) += fa_symregs.o symreg.o
