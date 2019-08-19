@@ -60,14 +60,21 @@ void reset_cpu(ulong ignore)
 
 int board_phy_config(struct phy_device *phydev)
 {
-	printf("board_phy_config\n");
+	gd->board_type = BOARD_TYPE_PCB134; /* XXX */
 	if (gd->board_type == BOARD_TYPE_PCB134) {
-		printf("board_phy_config: phy_write\n");
-		phy_write(phydev, 0, 31, 0x10);
-		phy_write(phydev, 0, 18, 0x80F0);
-		while (phy_read(phydev, 0, 18) & 0x8000)
-			;
-		phy_write(phydev, 0, 31, 0);
+		printf("board_phy_config: phy_write(SGMII/CAT5)\n");
+		/* reg 23 - PHY Control Register #1 */
+		/* Setup skew and RX idle clock, datasheet table 36. */
+		/* 15:12 - AC/Media Interface Mode Select: 
+		 * SGMII CAT5:
+		 * Modified Clause 37 auto-negotiation disabled,
+		 * 625MHz SCLK Clock Disabled
+		 */
+		phy_write(phydev, 0, 23, 0xba20); /* Set SGMII mode */
+		phy_write(phydev, 0,  0, 0x9040); /* Reset */
+		phy_write(phydev, 0,  4, 0x0de1); /* Setup ANEG */
+		phy_write(phydev, 0,  9, 0x0200); /* Setup ANEG */
+		phy_write(phydev, 0,  0, 0x1240); /* Restart ANEG */
 	}
 
 	return 0;

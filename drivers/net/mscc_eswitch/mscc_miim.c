@@ -123,7 +123,7 @@ int mscc_mdiobus_pinctrl_apply(ofnode miim_node)
 	return 0;
 }
 
-struct mii_dev *mscc_mdiobus_init(struct mscc_miim_dev *miim, int *miim_count,
+struct mii_dev *mscc_mdiobus_init(struct mscc_miim_dev *miim, int miim_index,
 				  phys_addr_t miim_base,
 				  unsigned long miim_size)
 {
@@ -134,19 +134,19 @@ struct mii_dev *mscc_mdiobus_init(struct mscc_miim_dev *miim, int *miim_count,
 	if (!bus)
 		return NULL;
 
-	*miim_count += 1;
-	sprintf(bus->name, "miim-bus%d", *miim_count);
+	sprintf(bus->name, "miim-bus%d", miim_index);
+	debug("%s: Add bus @ %p %s addr 0x%llx\n", __FUNCTION__, bus, bus->name, miim_base);
 
-	miim[*miim_count].regs = ioremap(miim_base, miim_size);
-	miim[*miim_count].miim_base = miim_base;
-	miim[*miim_count].miim_size = miim_size;
-	bus->priv = &miim[*miim_count];
+	miim[miim_index].regs = ioremap(miim_base, miim_size);
+	miim[miim_index].miim_base = miim_base;
+	miim[miim_index].miim_size = miim_size;
+	bus->priv = &miim[miim_index];
 	bus->read = mscc_miim_read;
 	bus->write = mscc_miim_write;
 
 	if (mdio_register(bus))
 		return NULL;
 
-	miim[*miim_count].bus = bus;
+	miim[miim_index].bus = bus;
 	return bus;
 }

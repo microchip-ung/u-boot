@@ -23,7 +23,7 @@
 #define FIREANT_MIIM_BUS_COUNT 4
 
 static struct mscc_miim_dev miim[FIREANT_MIIM_BUS_COUNT];
-static int miim_count = -1;
+static int miim_count;
 
 #define CPU_PORT		65
 #define MAC_VID			0
@@ -33,16 +33,25 @@ static int miim_count = -1;
 #define IFH_LEN			9 /* 36 bytes */
 
 static const char * const regs_names[] = {
-	"port0",
+	"port0", "port1", "port2", "port3", "port4", "port5", "port6",
+	"port7", "port8", "port9", "port10", "port11", "port12", "port13",
+	"port14", "port15", "port16", "port17", "port18", "port19", "port20",
+	"port21", "port22", "port23", "port24", "port25", "port26", "port27",
+	"port28", "port29", "port30", "port31", "port32", "port33", "port34",
+	"port35", "port36", "port37", "port38", "port39", "port40", "port41",
+	"port42", "port43", "port44", "port45", "port46", "port47", "port48",
+	"port49", "port50", "port51", "port52", "port53", "port54", "port55",
+	"port56", "port57", "port58", "port59", "port60", "port61", "port62",
+	"port63", "port64",
 	"ana_ac", "ana_cl", "ana_l2", "asm", "lrn",
 	"qfwd", "qs", "qsys", "rew",
 	"vop", "dsm", "eacl", "vcap_super",
 };
 
 #define REGS_NAMES_COUNT ARRAY_SIZE(regs_names) + 1
-#define MAX_PORT 1
+#define MAX_PORT 65
 
-enum jr2_ctrl_regs {
+enum fireant_ctrl_regs {
 	ANA_AC = MAX_PORT,
 	ANA_CL,
 	ANA_L2,
@@ -127,8 +136,8 @@ static const unsigned long fireant_regs_qs[] = {
 };
 
 struct fireant_phy_port_t {
-	size_t phy_addr;
 	struct mii_dev *bus;
+	u8 phy_addr;
 	u8 serdes_index;
 	u8 phy_mode;
 };
@@ -338,7 +347,8 @@ static int fireant_initialize(struct fireant_private *priv)
 	fireant_switch_config(priv);
 
 	for (i = 0; i < MAX_PORT; i++)
-		fireant_port_init(priv, i);
+		if (priv->ports[i].bus)
+			fireant_port_init(priv, i);
 
 	fireant_cpu_capture_setup(priv);
 
@@ -412,9 +422,9 @@ static int fireant_recv(struct udevice *dev, int flags, uchar **packetp)
 
 	*packetp = net_rx_packets[0];
 
-	//debug("%s: Got %d bytes\n", __FUNCTION__, byte_cnt);
+	if (byte_cnt > 0)
+		debug("%s: Got %d bytes\n", __FUNCTION__, byte_cnt);
 
-	return 0;
 	return byte_cnt;
 }
 
@@ -433,6 +443,8 @@ static void add_port_entry(struct fireant_private *priv, size_t index,
 			   size_t phy_addr, struct mii_dev *bus,
 			   u8 serdes_index, u8 phy_mode)
 {
+	debug("%s: Add port %zd bus %s addr %zd serdes# %d, phymode %d\n", __FUNCTION__, index,
+	      bus->name, phy_addr, serdes_index, phy_mode);
 	priv->ports[index].phy_addr = phy_addr;
 	priv->ports[index].bus = bus;
 	priv->ports[index].serdes_index = serdes_index;
@@ -505,16 +517,15 @@ static int fireant_probe(struct udevice *dev)
 		addr_size = resource_size(&res);
 
 		/* If the bus is new then create a new bus */
-		if (!get_mdiobus(addr_base, addr_size)) {
-			debug("%s: Miim bus %d @ 0x%llx\n", __FUNCTION__, miim_count, addr_base);
-			priv->bus[miim_count] =
-				mscc_mdiobus_init(miim, &miim_count, addr_base,
-						  addr_size);
+		bus = get_mdiobus(addr_base, addr_size);
+		if (!bus) {
+			bus = mscc_mdiobus_init(miim, miim_count, addr_base,
+						addr_size);
+			if (!bus)
+				return -ENOMEM;
+			priv->bus[miim_count++] = bus;
 			mscc_mdiobus_pinctrl_apply(mdio_node);
 		}
-
-		/* Connect mdio bus with the port */
-		bus = get_mdiobus(addr_base, addr_size);
 
 		/* Get serdes info */
 		ret = ofnode_read_u32_array(node, "phys", serdes_args, ARRAY_SIZE(serdes_args));
@@ -531,7 +542,7 @@ static int fireant_probe(struct udevice *dev)
 		if (!priv->ports[i].bus)
 			continue;
 
-		debug("%s: Port %d on MIIM bus %s addr %zd\n", __FUNCTION__,
+		debug("%s: Port %d on %s addr %d\n", __FUNCTION__,
 		      i, priv->ports[i].bus->name, priv->ports[i].phy_addr);
 		phy = phy_connect(priv->ports[i].bus,
 				  priv->ports[i].phy_addr, dev,
