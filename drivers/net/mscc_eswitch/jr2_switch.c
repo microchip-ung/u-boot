@@ -21,6 +21,8 @@
 
 #define ANA_AC_RAM_CTRL_RAM_INIT		0x94358
 #define ANA_AC_STAT_GLOBAL_CFG_PORT_RESET	0x94370
+#define ANA_AC_SRC_CFG1(x)			(0x94400 + 0x4 * (x))
+#define ANA_AC_SRC_CFG2(x)			(0x94404 + 0x4 * (x))
 
 #define ANA_CL_PORT_VLAN_CFG(x)			(0x24018 + 0xc8 * (x))
 #define		ANA_CL_PORT_VLAN_CFG_AWARE_ENA			BIT(19)
@@ -667,6 +669,17 @@ static int jr2_initialize(struct jr2_private *priv)
 		return ret;
 
 	jr2_switch_config(priv);
+
+	/*
+	 * Disable port-to-port by switching
+	 * Put front ports in "port isolation modes" - i.e. they can't send
+	 * to other ports - via the PGID sorce masks.
+	 */
+	for (i = 0; i < MAX_PORT; i++) {
+		writel(0, priv->regs[ANA_AC] + ANA_AC_SRC_CFG1(i));
+		writel(0, priv->regs[ANA_AC] + ANA_AC_SRC_CFG2(i));
+	}
+
 
 	for (i = 0; i < MAX_PORT; i++)
 		jr2_port_init(priv, i);

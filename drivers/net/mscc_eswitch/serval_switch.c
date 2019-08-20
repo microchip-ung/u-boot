@@ -112,6 +112,7 @@
 #define ETH_ALEN		6
 #define PGID_BROADCAST		13
 #define PGID_UNICAST		14
+#define PGID_SRC		80
 
 static const char *const regs_names[] = {
 	"port0", "port1", "port2", "port3", "port4", "port5", "port6",
@@ -351,6 +352,14 @@ static int serval_initialize(struct serval_private *priv)
 	ret = serval_switch_init(priv);
 	if (ret)
 		return ret;
+
+	/*
+	 * Disable port-to-port by switching
+	 * Put front ports in "port isolation modes" - i.e. they can't send
+	 * to other ports - via the PGID sorce masks.
+	 */
+	for (i = 0; i < MAX_PORT; i++)
+		writel(0, priv->regs[ANA] + ANA_PGID(PGID_SRC + i));
 
 	/* Flush queues */
 	mscc_flush(priv->regs[QS], serval_regs_qs);
