@@ -135,11 +135,17 @@ static const unsigned long fireant_regs_qs[] = {
 	[MSCC_QS_INJ_CTRL] = 0x34,
 };
 
+enum {
+	SERDES_ARG_TYPE,
+	SERDES_ARG_SER_IDX,
+	SERDES_ARG_CMU_IDX,
+	SERDES_ARG_MAX,
+};
+
 struct fireant_phy_port_t {
 	struct mii_dev *bus;
 	u8 phy_addr;
-	u8 serdes_index;
-	u8 phy_mode;
+	u32 serdes_args[SERDES_ARG_MAX];
 };
 
 struct fireant_private {
@@ -147,6 +153,11 @@ struct fireant_private {
 	struct mii_dev *bus[FIREANT_MIIM_BUS_COUNT];
 	struct fireant_phy_port_t ports[MAX_PORT];
 };
+
+extern void fireant_serdes_port_init(int port,
+				     u32 serdes_type,
+				     u32 serdes_idx,
+				     u32 cmu_idx);
 
 static int ram_init(u32 val, void __iomem *addr)
 {
@@ -355,6 +366,19 @@ static int fireant_initialize(struct fireant_private *priv)
 	return 0;
 }
 
+static void serdes_setup(struct fireant_private *priv)
+{
+	int i;
+	for (i = 0; i < MAX_PORT; i++)
+		if (priv->ports[i].bus) {
+			u32 *serdes_args = priv->ports[i].serdes_args;
+			fireant_serdes_port_init(i,
+						 serdes_args[SERDES_ARG_TYPE],
+						 serdes_args[SERDES_ARG_SER_IDX],
+						 serdes_args[SERDES_ARG_CMU_IDX]);
+		}
+}
+
 static int fireant_start(struct udevice *dev)
 {
 	struct fireant_private *priv = dev_get_priv(dev);
@@ -378,7 +402,7 @@ static int fireant_start(struct udevice *dev)
 	if (ret)
 		return ret;
 
-	//serdes_setup(priv);
+	serdes_setup(priv);
 
 	return 0;
 }
@@ -441,14 +465,15 @@ static struct mii_dev *get_mdiobus(phys_addr_t base, unsigned long size)
 
 static void add_port_entry(struct fireant_private *priv, size_t index,
 			   size_t phy_addr, struct mii_dev *bus,
-			   u8 serdes_index, u8 phy_mode)
+			   u32 *serdes_args)
 {
-	debug("%s: Add port %zd bus %s addr %zd serdes# %d, phymode %d\n", __FUNCTION__, index,
-	      bus->name, phy_addr, serdes_index, phy_mode);
+	debug("%s: Add port %zd bus %s addr %zd serdes# %d, cmu# %d\n", __FUNCTION__, index,
+	      bus->name, phy_addr,
+	      serdes_args[SERDES_ARG_SER_IDX], serdes_args[SERDES_ARG_CMU_IDX]);
 	priv->ports[index].phy_addr = phy_addr;
 	priv->ports[index].bus = bus;
-	priv->ports[index].serdes_index = serdes_index;
-	priv->ports[index].phy_mode = phy_mode;
+	memcpy(priv->ports[index].serdes_args, serdes_args,
+	       sizeof(priv->ports[index].serdes_args));
 }
 
 static int fireant_probe(struct udevice *dev)
@@ -463,7 +488,7 @@ static int fireant_probe(struct udevice *dev)
 	size_t phy_addr;
 	struct mii_dev *bus;
 	struct ofnode_phandle_args phandle;
-	u32 serdes_args[2];
+	u32 serdes_args[SERDES_ARG_MAX];
 	struct phy_device *phy;
 
 	if (!priv)
@@ -528,14 +553,14 @@ static int fireant_probe(struct udevice *dev)
 		}
 
 		/* Get serdes info */
-		ret = ofnode_read_u32_array(node, "phys", serdes_args, ARRAY_SIZE(serdes_args));
+		ret = ofnode_read_u32_array(node, "phys", serdes_args, SERDES_ARG_MAX);
 
 		if (ret) {
 			printf("%s: Port %d no 'phys' properties?\n", __FUNCTION__, i);
 			return -ENOMEM;
 		}
 
-		add_port_entry(priv, i, phy_addr, bus, serdes_args[0], serdes_args[1]);
+		add_port_entry(priv, i, phy_addr, bus, serdes_args);
 	}
 
 	for (i = 0; i < MAX_PORT; i++) {
@@ -547,8 +572,11 @@ static int fireant_probe(struct udevice *dev)
 		phy = phy_connect(priv->ports[i].bus,
 				  priv->ports[i].phy_addr, dev,
 				  PHY_INTERFACE_MODE_NONE);
-		if (phy)
+		if (phy) {
+			debug("%s: PHY %s %s\n", __FUNCTION__, phy->bus->name, phy->drv->name);
 			board_phy_config(phy);
+		} else
+			debug("%s: No driver\n", __FUNCTION__);
 	}
 
 	return 0;

@@ -5,6 +5,7 @@
 
 /dts-v1/;
 #include "mscc,fireant_pcb.dtsi"
+#include <dt-bindings/mscc/fireant_data.h>
 
 / {
 	model = "FireAnt PCB134 Reference Board";
@@ -33,7 +34,7 @@
 		port0: port@64 {
 			reg = <64>;
 			phy-handle = <&phy0>;
-			phys = <0x44 0x3339>;
+			phys = <FA_SERDES_TYPE_6G 0 2>; // type serdes# cmu#
 		};
 	};
 };
