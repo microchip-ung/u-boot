@@ -27,7 +27,8 @@
  *                       Srinivas Bandari <srinivas.bandari@microchip.com> 
  * ================================================================= */
 
-vtss_rc  vtss_ant_sd10g28_cmu_reg_cfg(u32 cmu_num) {
+static vtss_rc  vtss_ant_sd10g28_cmu_reg_cfg(u32 cmu_num)
+{
     vtss_rc rc = VTSS_RC_OK;
     u32 value;
     void *cmu_tgt = VTSS_TO_SD_CMU(cmu_num);
@@ -131,8 +132,7 @@ vtss_rc  vtss_ant_sd10g28_cmu_reg_cfg(u32 cmu_num) {
 static vtss_rc  vtss_ant_sd10g28_reg_cfg(vtss_sd10g28_setup_struct_t *res_struct,
 					 vtss_port_no_t port_no,
 					 u32 sd_type,
-					 u32 indx,
-					 u32 cmu_num)
+					 u32 indx)
 {
     vtss_rc rc = VTSS_RC_OK;
     u32 value;
@@ -140,7 +140,7 @@ static vtss_rc  vtss_ant_sd10g28_reg_cfg(vtss_sd10g28_setup_struct_t *res_struct
     void *sd_tgt;
 
     //cmu_num = vtss_fa_sd10g28_get_cmu(vtss_state, res_struct->cmu_sel[0],port_no);
-    vtss_ant_sd10g28_cmu_reg_cfg(cmu_num);
+    //vtss_ant_sd10g28_cmu_reg_cfg(cmu_num);
 
     if(sd_type == FA_SERDES_TYPE_6G) {
         sd_tgt = VTSS_TO_SD6G_LANE(indx);
@@ -460,7 +460,6 @@ static vtss_rc  vtss_ant_sd10g28_reg_cfg(vtss_sd10g28_setup_struct_t *res_struct
 /* This data is extracted from the MESA demo application - NPI port */
 static vtss_sd10g28_setup_struct_t sdconf = {
 	.cmu_sel = {0x1},
-	.is_6g = {0x1},
 	.cfg_lane_reserve_7_0 = {0x40},
 	.cfg_txrate_1_0 = {0x3},
 	.cfg_rxrate_1_0 = {0x3},
@@ -507,12 +506,31 @@ static vtss_sd10g28_setup_struct_t sdconf = {
 	.r_rx_pol_inv = {0x1},
 };
 
-extern void fireant_serdes_port_init(int port,
-				     u32 serdes_type,
-				     u32 serdes_idx,
-				     u32 cmu_idx)
+void fireant_serdes_port_init(int port,
+			      u32 mac_type,
+			      u32 serdes_type,
+			      u32 serdes_idx)
 {
-	debug("Initializing port %d, serdes %d # %d, cmu# %d\n",
-	      port, serdes_type, serdes_idx, cmu_idx);
-	vtss_ant_sd10g28_reg_cfg(&sdconf, port, serdes_type, serdes_idx, cmu_idx);
+	debug("Initializing port %d, serdes %d # %d\n",
+	      port, serdes_type, serdes_idx);
+	vtss_ant_sd10g28_reg_cfg(&sdconf, port, serdes_type, serdes_idx);
+	if (port == 64) {	/* NPI */
+		/* Check DEV2G5[64]:PCS1G_CFG_STATUS:PCS1G_LINK_STATUS */
+		u32 val;
+		val = readl((void*)(0x610123F80 + (port*4)));
+		debug("DEV2G5[%d]:PCS1G_LINK_STATUS: 0x%08x\n", port, val);
+		if ((val & 0xFF) != 0x11) {
+			printf("PCS1G_LINK_STATUS[%d] bad: 0x%08x\n", port, val);
+		}
+	}
+}
+
+void fireant_serdes_cmu_init(void)
+{
+	int i;
+	debug("%s: Init\n", __FUNCTION__);
+	for(i = 0; i < 14; i++) {
+		debug("%s: Init CMU %d\n", __FUNCTION__, i);
+		vtss_ant_sd10g28_cmu_reg_cfg(i);
+	}
 }

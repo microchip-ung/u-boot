@@ -62,7 +62,7 @@ int board_phy_config(struct phy_device *phydev)
 {
 	gd->board_type = BOARD_TYPE_PCB134; /* XXX */
 	if (gd->board_type == BOARD_TYPE_PCB134) {
-		printf("board_phy_config: phy_write(SGMII/CAT5)\n");
+		debug("board_phy_config: phy_write(SGMII/CAT5)\n");
 		/* reg 23 - PHY Control Register #1 */
 		/* Setup skew and RX idle clock, datasheet table 36. */
 		/* 15:12 - AC/Media Interface Mode Select: 

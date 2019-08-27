@@ -16,15 +16,20 @@
 #include <miiphy.h>
 #include <net.h>
 #include <wait_bit.h>
+#include <command.h>
 
 #include "mscc_xfer.h"
 #include "mscc_miim.h"
+
+#include <dt-bindings/mscc/fireant_data.h>
 
 #define FIREANT_MIIM_BUS_COUNT 4
 
 static struct mscc_miim_dev miim[FIREANT_MIIM_BUS_COUNT];
 static int miim_count;
+static struct fireant_private *dev_priv;
 
+#define NPI_PORT		64
 #define CPU_PORT		65
 #define MAC_VID			0
 #define PGID_BROADCAST		510
@@ -45,7 +50,7 @@ static const char * const regs_names[] = {
 	"port63", "port64",
 	"ana_ac", "ana_cl", "ana_l2", "asm", "lrn",
 	"qfwd", "qs", "qsys", "rew",
-	"vop", "dsm", "eacl", "vcap_super",
+	"vop", "dsm", "eacl", "vcap_super", "port_conf",
 };
 
 #define REGS_NAMES_COUNT ARRAY_SIZE(regs_names) + 1
@@ -65,6 +70,7 @@ enum fireant_ctrl_regs {
 	DSM,
 	EACL,
 	VCAP_SUPER,
+	PORT_CONF,
 };
 
 #define SWITCHREG(base, roff)             (base + (4*(roff)))
@@ -103,14 +109,22 @@ enum fireant_ctrl_regs {
 #define  DEV1G_MAC_ENA_CFG_TX_ENA                BIT(0)
 #define  DEV1G_MAC_ENA_CFG_RX_ENA                BIT(4)
 #define DEV1G_PCS1G_MODE_CFG(target)      SWITCHREG(target, 0x17)
+#define  DEV1G_PCS1G_MODE_CFG_SGMII_MODE_ENA     BIT(0)
 #define DEV1G_PCS1G_ANEG_CFG(target)      SWITCHREG(target, 0x19)
 #define  DEV1G_PCS1G_ANEG_CFG_ADV_ABILITY(x)     (GENMASK(31,16) & ((x) << 16))
+#define  DEV1G_PCS1G_ANEG_CFG_SW_RESOLVE_ENA        BIT(8)
+#define  DEV1G_PCS1G_ANEG_CFG_ANEG_RESTART_ONE_SHOT BIT(1)
+#define  DEV1G_PCS1G_ANEG_CFG_ANEG_ENA              BIT(0)
+#define DEV1G_PCS1G_ANEG_STATUS(target)   SWITCHREG(target, 0x1e)
+#define  DEV1G_PCS1G_LINK_STATUS		 BIT(4)
 #define DEV1G_MAC_IFG_CFG(target)         SWITCHREG(target, 0x13)
 #define  DEV1G_MAC_IFG_CFG_TX_IFG(x)             (GENMASK(12,8) & ((x) << 8))
 #define  DEV1G_MAC_IFG_CFG_RX_IFG2(x)            (GENMASK(7,4) & ((x) << 4))
 #define  DEV1G_MAC_IFG_CFG_RX_IFG1(x)            (GENMASK(3,0) & ((x) << 0))
 #define DEV1G_DEV_RST_CTRL(target)        SWITCHREG(target, 0x0)
 #define  DEV1G_DEV_RST_CTRL_SPEED_SEL(x)         (GENMASK(22,20) & ((x) << 20))
+#define  DEV1G_DEV_RST_CTRL_USX_PCS_TX_RST       BIT(17)
+#define  DEV1G_DEV_RST_CTRL_USX_PCS_RX_RST       BIT(16)
 #define ANA_CL_VLAN_CTRL(base, gi)        SWITCHREG_IX(base,0x8000,gi,128,0,8)
 #define  ANA_CL_VLAN_CTRL_VLAN_AWARE_ENA         BIT(19)
 #define  ANA_CL_VLAN_CTRL_VLAN_POP_CNT(x)        (GENMASK(18,17) & ((x) << 17))
@@ -126,6 +140,14 @@ enum fireant_ctrl_regs {
 #define  LRN_MAC_ACCESS_CFG2_MAC_ENTRY_LOCKED      BIT(16)
 #define  LRN_MAC_ACCESS_CFG2_MAC_ENTRY_CPU_COPY    BIT(23)
 #define  LRN_MAC_ACCESS_CFG2_MAC_ENTRY_CPU_QU(x)   (GENMASK(26,24) & ((x) << 24))
+#define LRN_SCAN_NEXT_CFG(base)           SWITCHREG(base, 0x5)
+#define  LRN_SCAN_NEXT_CFG_UNTIL_FOUND_ENA         BIT(10)
+#define PORT_CONF_DEV5G_MODES(base)       SWITCHREG(base, 0x0)
+#define  PORT_CONF_DEV5G_MODES_P64_SGMII           BIT(12)
+#define  PORT_CONF_DEV5G_MODES_P0_11		   GENMASK(11,0)
+#define PORT_CONF_DEV10G_MODES(base)      SWITCHREG(base, 0x1)
+#define DSM_DEV_TX_STOP_WM_CFG(base, ri)  SWITCHREG(base, 0x159 + (ri))
+#define  DSM_DEV_TX_STOP_WM_CFG_DEV10G_SHADOW_ENA  BIT(8)
 
 static const unsigned long fireant_regs_qs[] = {
 	[MSCC_QS_XTR_RD] = 0x8,
@@ -136,13 +158,14 @@ static const unsigned long fireant_regs_qs[] = {
 };
 
 enum {
-	SERDES_ARG_TYPE,
+	SERDES_ARG_MAC_TYPE,
+	SERDES_ARG_SERDES,
 	SERDES_ARG_SER_IDX,
-	SERDES_ARG_CMU_IDX,
 	SERDES_ARG_MAX,
 };
 
-struct fireant_phy_port_t {
+struct fireant_phy_port {
+	bool active;
 	struct mii_dev *bus;
 	u8 phy_addr;
 	u32 serdes_args[SERDES_ARG_MAX];
@@ -151,13 +174,15 @@ struct fireant_phy_port_t {
 struct fireant_private {
 	void __iomem *regs[REGS_NAMES_COUNT];
 	struct mii_dev *bus[FIREANT_MIIM_BUS_COUNT];
-	struct fireant_phy_port_t ports[MAX_PORT];
+	struct fireant_phy_port ports[MAX_PORT];
 };
 
 extern void fireant_serdes_port_init(int port,
+				     u32 mac_type,
 				     u32 serdes_type,
-				     u32 serdes_idx,
-				     u32 cmu_idx);
+				     u32 serdes_idx);
+
+extern void fireant_serdes_cmu_init(void);
 
 static int ram_init(u32 val, void __iomem *addr)
 {
@@ -214,7 +239,32 @@ static void fireant_switch_config(struct fireant_private *priv)
 	clrsetbits_le32(QSYS_CAL_CTRL(priv->regs[QSYS]),
 			QSYS_CAL_CTRL_CAL_MODE_MASK,
 			QSYS_CAL_CTRL_CAL_MODE(8));
+
+	/* Configure NPI port */
+	if (priv->ports[NPI_PORT].serdes_args[SERDES_ARG_MAC_TYPE] == IF_SGMII)
+		setbits_le32(PORT_CONF_DEV5G_MODES(priv->regs[PORT_CONF]),
+			     PORT_CONF_DEV5G_MODES_P64_SGMII);
+	else
+		clrbits_le32(PORT_CONF_DEV5G_MODES(priv->regs[PORT_CONF]),
+			     PORT_CONF_DEV5G_MODES_P64_SGMII);
+
+	/* Enable all 10G ports */
+	writel(0xFFF, PORT_CONF_DEV10G_MODES(priv->regs[PORT_CONF]));
+
+	/* Enable shadow 10G interfaces */
+	for (i = 0; i < MAX_PORT; i++) {
+		struct fireant_phy_port *p = &priv->ports[i];
+		if (p->active &&
+		    p->serdes_args[SERDES_ARG_SERDES] == FA_SERDES_TYPE_10G)
+			setbits_le32(DSM_DEV_TX_STOP_WM_CFG(priv->regs[DSM], i),
+				     DSM_DEV_TX_STOP_WM_CFG_DEV10G_SHADOW_ENA);
+	}
+
+	/* Init (all) CMUs */
+	fireant_serdes_cmu_init();
 }
+
+
 
 static void fireant_cpu_capture_setup(struct fireant_private *priv)
 {
@@ -240,12 +290,17 @@ static void fireant_cpu_capture_setup(struct fireant_private *priv)
 		     ANA_L2_FWD_CFG_CPU_DMAC_COPY_ENA);
 }
 
-static void fireant_port_init(struct fireant_private *priv, int port)
+static void fireant_port_init(struct fireant_private *priv, int port, u32 mac_if)
 {
 	void __iomem *regs = priv->regs[port];
+	u32 *serdes_args = priv->ports[port].serdes_args;
 
 	debug("%s: port %d\n", __FUNCTION__, port);
 
+	fireant_serdes_port_init(port,
+				 serdes_args[SERDES_ARG_MAC_TYPE],
+				 serdes_args[SERDES_ARG_SERDES],
+				 serdes_args[SERDES_ARG_SER_IDX]);
 	/* Enable PCS */
 	writel(DEV1G_PCS1G_CFG_PCS_ENA, DEV1G_PCS1G_CFG(regs));
 
@@ -257,24 +312,35 @@ static void fireant_port_init(struct fireant_private *priv, int port)
 	       DEV1G_MAC_ENA_CFG_RX_ENA,
 	       DEV1G_MAC_ENA_CFG(regs));
 
-	/* Clear sgmii_mode_ena */
-	writel(0, DEV1G_PCS1G_MODE_CFG(regs));
+	/* Enable sgmii_mode_ena */
+	writel(DEV1G_PCS1G_MODE_CFG_SGMII_MODE_ENA, DEV1G_PCS1G_MODE_CFG(regs));
 
-	/*
-	 * Clear sw_resolve_ena(bit 0) and set adv_ability to
-	 * something meaningful just in case
-	 */
-	writel(DEV1G_PCS1G_ANEG_CFG_ADV_ABILITY(0x20),
-	       DEV1G_PCS1G_ANEG_CFG(regs));
+	if (mac_if == IF_SGMII) {
+		/*
+		 * Clear sw_resolve_ena(bit 0) and set adv_ability to
+		 * something meaningful just in case
+		 */
+		writel(DEV1G_PCS1G_ANEG_CFG_ADV_ABILITY(0x20),
+		       DEV1G_PCS1G_ANEG_CFG(regs));
+	} else {
+		/* IF_SGMII_CISCO */
+		writel(DEV1G_PCS1G_ANEG_CFG_ADV_ABILITY(0x0001) |
+		       DEV1G_PCS1G_ANEG_CFG_SW_RESOLVE_ENA |
+		       DEV1G_PCS1G_ANEG_CFG_ANEG_ENA |
+		       DEV1G_PCS1G_ANEG_CFG_ANEG_RESTART_ONE_SHOT,
+		       DEV1G_PCS1G_ANEG_CFG(regs));
+	}
 
 	/* Set MAC IFG Gaps */
 	writel(DEV1G_MAC_IFG_CFG_TX_IFG(4) |
-	       DEV1G_MAC_IFG_CFG_RX_IFG1(0) |
-	       DEV1G_MAC_IFG_CFG_RX_IFG2(0),
+	       DEV1G_MAC_IFG_CFG_RX_IFG1(5) |
+	       DEV1G_MAC_IFG_CFG_RX_IFG2(1),
 	       DEV1G_MAC_IFG_CFG(regs));
 
-	/* Set link speed and release all resets */
-	writel(DEV1G_DEV_RST_CTRL_SPEED_SEL(2),
+	/* Set link speed and release all resets but USX */
+	writel(DEV1G_DEV_RST_CTRL_SPEED_SEL(2) |
+	       DEV1G_DEV_RST_CTRL_USX_PCS_TX_RST |
+	       DEV1G_DEV_RST_CTRL_USX_PCS_RX_RST,
 	       DEV1G_DEV_RST_CTRL(regs));
 
 	/* Make VLAN aware for CPU traffic */
@@ -298,12 +364,10 @@ static inline int fireant_vlant_wait_for_completion(struct fireant_private *priv
 	return 0;
 }
 
-static int fireant_mac_table_add(struct fireant_private *priv,
-			     const unsigned char mac[ETH_ALEN], int pgid)
+static void mac_table_write_entry(struct fireant_private *priv,
+				  const unsigned char *mac)
 {
 	u32 macl = 0, mach = 0;
-
-	debug("%s: add pgid %d\n", __FUNCTION__, pgid);
 
 	/*
 	 * Set the MAC address to handle and the vlan associated in a format
@@ -320,6 +384,18 @@ static int fireant_mac_table_add(struct fireant_private *priv,
 	writel(mach, LRN_MAC_ACCESS_CFG0(priv->regs[LRN]));
 	writel(macl, LRN_MAC_ACCESS_CFG1(priv->regs[LRN]));
 
+}
+
+static int fireant_mac_table_add(struct fireant_private *priv,
+				 const unsigned char *mac, int pgid)
+{
+	debug("%s: Add %02x:%02x:%02x:%02x:%02x:%02x pgid %d\n",
+	      __FUNCTION__,
+	      mac[0], mac[1], mac[2],
+	      mac[3], mac[4], mac[5], pgid);
+
+	mac_table_write_entry(priv, mac);
+
 	writel(LRN_MAC_ACCESS_CFG2_MAC_ENTRY_ADDR(pgid) |
 	       LRN_MAC_ACCESS_CFG2_MAC_ENTRY_ADDR_TYPE(0x3) |
 	       LRN_MAC_ACCESS_CFG2_MAC_ENTRY_CPU_COPY |
@@ -332,6 +408,46 @@ static int fireant_mac_table_add(struct fireant_private *priv,
 	       LRN_COMMON_ACCESS_CTRL(priv->regs[LRN]));
 
 	return fireant_vlant_wait_for_completion(priv);
+}
+
+static int fireant_mac_table_getnext(struct fireant_private *priv,
+				     unsigned char *mac)
+{
+	int ret;
+
+	//debug("%s: start\n", __FUNCTION__);
+	
+	mac_table_write_entry(priv, mac);
+
+	writel(LRN_SCAN_NEXT_CFG_UNTIL_FOUND_ENA,
+	       LRN_SCAN_NEXT_CFG(priv->regs[LRN]));
+
+	writel(LRN_COMMON_ACCESS_CTRL_CPU_ACCESS_CMD(6) |
+	       LRN_COMMON_ACCESS_CTRL_MAC_TABLE_ACCESS_SHOT,
+	       LRN_COMMON_ACCESS_CTRL(priv->regs[LRN]));
+
+	ret = fireant_vlant_wait_for_completion(priv);
+
+	if (ret == 0) {
+		u32 cfg0, cfg1, cfg2;
+		cfg2 = readl(LRN_MAC_ACCESS_CFG2(priv->regs[LRN]));
+		if (cfg2 & LRN_MAC_ACCESS_CFG2_MAC_ENTRY_VLD) {
+			cfg0 = readl(LRN_MAC_ACCESS_CFG0(priv->regs[LRN]));
+			cfg1 = readl(LRN_MAC_ACCESS_CFG1(priv->regs[LRN]));
+			mac[0] = ((cfg0 >> 8)  & 0xff);
+			mac[1] = ((cfg0 >> 0)  & 0xff);
+			mac[2] = ((cfg1 >> 24) & 0xff);
+			mac[3] = ((cfg1 >> 16) & 0xff);
+			mac[4] = ((cfg1 >> 8)  & 0xff);
+			mac[5] = ((cfg1 >> 0)  & 0xff);
+		} else {
+			ret = 1;
+		}
+	}
+
+	//debug("%s: ret %d\n", __FUNCTION__, ret);
+
+	return ret;
 }
 
 static int fireant_write_hwaddr(struct udevice *dev)
@@ -358,25 +474,12 @@ static int fireant_initialize(struct fireant_private *priv)
 	fireant_switch_config(priv);
 
 	for (i = 0; i < MAX_PORT; i++)
-		if (priv->ports[i].bus)
-			fireant_port_init(priv, i);
+		if (priv->ports[i].active)
+			fireant_port_init(priv, i, priv->ports[i].serdes_args[SERDES_ARG_MAC_TYPE]);
 
 	fireant_cpu_capture_setup(priv);
 
 	return 0;
-}
-
-static void serdes_setup(struct fireant_private *priv)
-{
-	int i;
-	for (i = 0; i < MAX_PORT; i++)
-		if (priv->ports[i].bus) {
-			u32 *serdes_args = priv->ports[i].serdes_args;
-			fireant_serdes_port_init(i,
-						 serdes_args[SERDES_ARG_TYPE],
-						 serdes_args[SERDES_ARG_SER_IDX],
-						 serdes_args[SERDES_ARG_CMU_IDX]);
-		}
 }
 
 static int fireant_start(struct udevice *dev)
@@ -401,8 +504,6 @@ static int fireant_start(struct udevice *dev)
 	ret = fireant_mac_table_add(priv, pdata->enetaddr, PGID_UNICAST);
 	if (ret)
 		return ret;
-
-	serdes_setup(priv);
 
 	return 0;
 }
@@ -467,9 +568,11 @@ static void add_port_entry(struct fireant_private *priv, size_t index,
 			   size_t phy_addr, struct mii_dev *bus,
 			   u32 *serdes_args)
 {
-	debug("%s: Add port %zd bus %s addr %zd serdes# %d, cmu# %d\n", __FUNCTION__, index,
-	      bus->name, phy_addr,
-	      serdes_args[SERDES_ARG_SER_IDX], serdes_args[SERDES_ARG_CMU_IDX]);
+	debug("%s: Add port %zd bus %s addr %zd serdes %s serdes# %d\n", __FUNCTION__, index,
+	      bus ? bus->name : "(none)", phy_addr,
+	      serdes_args[SERDES_ARG_SERDES] == FA_SERDES_TYPE_6G ? "6g" : "10g",
+	      serdes_args[SERDES_ARG_SER_IDX]);
+	priv->ports[index].active = true;
 	priv->ports[index].phy_addr = phy_addr;
 	priv->ports[index].bus = bus;
 	memcpy(priv->ports[index].serdes_args, serdes_args,
@@ -522,34 +625,38 @@ static int fireant_probe(struct udevice *dev)
 
 		ret = ofnode_parse_phandle_with_args(node, "phy-handle", NULL,
 						     0, 0, &phandle);
-		if (ret)
-			continue;
 
-		/* Get phy address on mdio bus */
-		if (ofnode_read_resource(phandle.node, 0, &res))
-			return -ENOMEM;
-		phy_addr = res.start;
-
-		debug("%s: Port %d on phy %zd\n", __FUNCTION__, i, phy_addr);
-
-		/* Get mdio node */
-		mdio_node = ofnode_get_parent(phandle.node);
-
-		if (ofnode_read_resource(mdio_node, 0, &res))
-			return -ENOMEM;
-
-		addr_base = res.start;
-		addr_size = resource_size(&res);
-
-		/* If the bus is new then create a new bus */
-		bus = get_mdiobus(addr_base, addr_size);
-		if (!bus) {
-			bus = mscc_mdiobus_init(miim, miim_count, addr_base,
-						addr_size);
-			if (!bus)
+		/* Do we have a PHY to worry about? */
+		if (ret == 0) {
+			/* Get phy address on mdio bus */
+			if (ofnode_read_resource(phandle.node, 0, &res))
 				return -ENOMEM;
-			priv->bus[miim_count++] = bus;
-			mscc_mdiobus_pinctrl_apply(mdio_node);
+			phy_addr = res.start;
+
+			debug("%s: Port %d on phy %zd\n", __FUNCTION__, i, phy_addr);
+
+			/* Get mdio node */
+			mdio_node = ofnode_get_parent(phandle.node);
+
+			if (ofnode_read_resource(mdio_node, 0, &res))
+				return -ENOMEM;
+
+			addr_base = res.start;
+			addr_size = resource_size(&res);
+
+			/* If the bus is new then create a new bus */
+			bus = get_mdiobus(addr_base, addr_size);
+			if (!bus) {
+				bus = mscc_mdiobus_init(miim, miim_count, addr_base,
+							addr_size);
+				if (!bus)
+					return -ENOMEM;
+				priv->bus[miim_count++] = bus;
+				mscc_mdiobus_pinctrl_apply(mdio_node);
+			}
+		} else {
+			bus = NULL;
+			phy_addr = -1;
 		}
 
 		/* Get serdes info */
@@ -579,6 +686,8 @@ static int fireant_probe(struct udevice *dev)
 			debug("%s: No driver\n", __FUNCTION__);
 	}
 
+	dev_priv = priv;
+
 	return 0;
 }
 
@@ -591,6 +700,8 @@ static int fireant_remove(struct udevice *dev)
 		mdio_unregister(priv->bus[i]);
 		mdio_free(priv->bus[i]);
 	}
+
+	dev_priv = NULL;
 
 	return 0;
 }
@@ -618,3 +729,37 @@ U_BOOT_DRIVER(fireant) = {
 	.priv_auto_alloc_size		= sizeof(struct fireant_private),
 	.platdata_auto_alloc_size	= sizeof(struct eth_pdata),
 };
+
+static int do_switch(cmd_tbl_t *cmdtp, int flag, int argc,
+		       char * const argv[])
+{
+	struct fireant_private *priv = dev_priv;
+	unsigned char mac[ETH_ALEN];
+	int i, cnt = 0;
+
+	if (priv) {
+		memset(mac, 0, sizeof(mac));
+		while (fireant_mac_table_getnext(priv, mac) == 0) {
+			printf("%4d: %02x:%02x:%02x:%02x:%02x:%02x\n",
+			       cnt++,
+			       mac[0], mac[1], mac[2],
+			       mac[3], mac[4], mac[5]);
+		}
+		for (i = 0; i < MAX_PORT; i++)
+			if (priv->ports[i].active) {
+				u32 val = readl(DEV1G_PCS1G_ANEG_STATUS(priv->regs[i]));
+				printf("%2d: Link %s (0x%08x)\n", i,
+				       val & DEV1G_PCS1G_LINK_STATUS ? "Up" : "--",
+				       val);
+			}
+	}
+
+	return 0;
+}
+
+U_BOOT_CMD(
+	switch,	3,	1,	do_switch,
+	"display switch status",
+	""
+);
+

@@ -232,7 +232,7 @@
 			      <6 0x11400000 0x100000>, // ANA_CL
 			      <6 0x11800000 0x100000>, // ANA_L2
 			      <6 0x10600000 0x10000>,  // ASM
-			      <6 0x11060000 0x00000>,  // LRN
+			      <6 0x11060000 0x10000>,  // LRN
 			      <6 0x110b0000 0x10000>,  // QFWD
 			      <6 0x11030000 0x20000>,  // DEVCPU_QS
 			      <6 0x110a0000 0x10000>,  // QSYS
@@ -240,7 +240,8 @@
 			      <6 0x11a00000 0x80000>,  // VOP
 			      <6 0x10504000 0x80000>,  // DSM
 			      <6 0x112c0000 0x80000>,  // EACL
-			      <6 0x11080000 0x80000>;  // VCAP_SUPER
+			      <6 0x11080000 0x80000>,  // VCAP_SUPER
+			      <6 0x10130000 0x10000>;  // PORT_CONF
 			reg-names = "port0", "port1", "port2", "port3",
 			      "port4", "port5", "port6", "port7", "port8",
 			      "port9", "port10", "port11", "port12", "port13",
@@ -258,7 +259,7 @@
 			      "ana_ac", "ana_cl",
 			      "ana_l2", "asm", "lrn", "qfwd",
 			      "qs", "qsys", "rew",
-			      "vop", "dsm", "eacl", "vcap_super";
+			      "vop", "dsm", "eacl", "vcap_super", "port_conf";
 
 			ethernet-ports {
 				#address-cells = <1>;

@@ -15,7 +15,7 @@ typedef int vtss_port_no_t;
 #define VTSS_RC_ERROR -1
 
 #define VTSS_E printf
-#define VTSS_D printf
+#define VTSS_D debug
 
 #define VTSS_TO_SD_CMU(x)        ((void *)vtss_to_sd_cmu(x))
 #define VTSS_TO_SD_CMU_CFG(x)    ((void *)vtss_to_sd_cmu_cfg(x))
@@ -29,7 +29,7 @@ typedef int vtss_port_no_t;
 /** \brief return values of setup function */
 typedef struct {
     u8 cmu_sel[1];
-    u8 is_6g[1];
+    //u8 is_6g[1];
     u8 skip_cmu_cfg[1];
     u8 cfg_lane_reserve_7_0[1]     ;  // LSB:
     u8 cfg_ssc_rtl_clk_sel[1]     ;  // MSB:
@@ -155,27 +155,25 @@ typedef struct {
 
 static inline void VTSS_MSLEEP(int n)
 {
-	udelay(2 * n * 1000);
+	udelay(n * 1000);
 }
 
-#define REG_RD(i, p) _reg_rd(#i, i, p)
-static inline void _reg_rd(const char *reg, void *io, u32 *valp)
+#define REG_RD(i, p) _reg_rd(i, p)
+static inline void _reg_rd(void *io, u32 *valp)
 {
 	u32 val = readl(io);
-	printf("REG = %s\n", reg);
-	printf("REG_RD(%p) = 0x%08x\n", io, val);
+	//printf("REG_RD(%p) = 0x%08x\n", io, val);
 	*valp = val;
 }
 
-#define REG_WRM(i, v, m) _reg_wrm(#i, i, v, m)
-static inline void _reg_wrm(const char *reg, void *io, u32 v, u32 m)
+#define REG_WRM(i, v, m) _reg_wrm(i, v, m)
+static inline void _reg_wrm(void *io, u32 v, u32 m)
 {
-	printf("REG = %s\n", reg);
-	printf("WRM(%p, 0x%08x, 0x%08x)\n", io, v, m);
-	printf("a: rd(%p) = 0x%08x\n", io, readl(io));
-	clrsetbits_le32(io, m, v);
-	VTSS_MSLEEP(10);
-	printf("b: rd(%p) = 0x%08x\n", io, readl(io));
+	u32 val = readl(io);
+	val = (val & ~m) | (v & m);
+	//printf("writel(0x%09llx, 0x%08x)\n", (u64) io, val);
+	writel(val, io);
+	VTSS_MSLEEP(1);
 }
 
 static inline u64 vtss_to_sd_cmu(u32 indx)
