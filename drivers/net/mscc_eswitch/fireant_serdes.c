@@ -3,7 +3,7 @@
  * Copyright (c) 2018 Microsemi Corporation
  */
 
-#define DEBUG
+//#define DEBUG
 
 #include <common.h>
 #include <asm/io.h>
@@ -24,7 +24,7 @@
  *   /   !   \         It should not be modified manually.
  *  /_________\        In case there is a need for modifications,
  *                     please contact
- *                       Srinivas Bandari <srinivas.bandari@microchip.com> 
+ *                       Srinivas Bandari <srinivas.bandari@microchip.com>
  * ================================================================= */
 
 static vtss_rc  vtss_ant_sd10g28_cmu_reg_cfg(u32 cmu_num)
@@ -34,7 +34,7 @@ static vtss_rc  vtss_ant_sd10g28_cmu_reg_cfg(u32 cmu_num)
     void *cmu_tgt = VTSS_TO_SD_CMU(cmu_num);
     void *cmu_cfg_tgt = VTSS_TO_SD_CMU_CFG(cmu_num);
     u32 spd10g = 1;
- 
+
     if (cmu_num == 1 || cmu_num == 4 || cmu_num == 7 || cmu_num == 10 || cmu_num == 13) {
         spd10g = 0;
     }
@@ -148,7 +148,7 @@ static vtss_rc  vtss_ant_sd10g28_reg_cfg(vtss_sd10g28_setup_struct_t *res_struct
     } else {
         sd_tgt = VTSS_TO_SD10G_LANE(indx);
         sd_lane_tgt = VTSS_TO_SD_LANE(indx+VTSS_SERDES_10G_START);
-    } 
+    }
 
 /* Note: SerDes SD10G_LANE_1 is configured in 10G_LAN mode */
     REG_WRM(VTSS_SD_LANE_TARGET_SD_LANE_CFG(sd_lane_tgt),

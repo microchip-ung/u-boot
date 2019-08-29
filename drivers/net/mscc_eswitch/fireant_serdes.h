@@ -34,21 +34,21 @@ typedef struct {
     u8 cfg_lane_reserve_7_0[1]     ;  // LSB:
     u8 cfg_ssc_rtl_clk_sel[1]     ;  // MSB:
     u8 cfg_lane_reserve_15_8[1]    ; //Bit 9 controls Duty cycle; Silicon Dependend this needs to be corrected
-      
+
     //r_DwidthCtrl_from_hwt related signals
-    //TX and RX rate selection towards network interface									   
+    //TX and RX rate selection towards network interface
     u8 cfg_txrate_1_0[1];
     u8 cfg_rxrate_1_0[1];
-      
-    //UDL interface configuration bitwidth, tx and rx clock selection, phymode selection 
+
+    //UDL interface configuration bitwidth, tx and rx clock selection, phymode selection
     u8 r_DwidthCtrl_2_0[1];
     u8 cfg_pma_tx_ck_bitwidth_2_0[1];
     u8 cfg_rxdiv_sel_2_0[1]         ;
-    
+
     u8 r_pcs2pma_phymode_4_0[1];
-      
+
     u8 cfg_lane_id_2_0[1];//  Bias Trace Selection
-    
+
     //r_reg_manual related signals
     u8 cfg_cdrck_en[1]         ;
     u8 cfg_dfeck_en[1]         ;
@@ -69,7 +69,7 @@ typedef struct {
     u8 cfg_rxdet_en[1]         ;
     u8 cfg_rxdet_str[1]        ;
     u8 r_multi_lane_mode[1]    ;
-    
+
     //r_txeq_reg related signals
     u8 cfg_en_adv[1]     ;
     u8 cfg_en_main[1]    ;
@@ -77,40 +77,40 @@ typedef struct {
     u8 cfg_tap_adv_3_0[1];
     u8 cfg_tap_main[1]   ;
     u8 cfg_tap_dly_4_0[1];
-    
+
     //r_rxeq_reg related signals there are for SR and DFE needs to be enabled for LR/MR
-    //DFE is enabled for 10G 
+    //DFE is enabled for 10G
     u8 cfg_vga_ctrl_3_0[1]   ;
-    u8 cfg_eq_res_3_0[1];    //CTLE gain control. 
+    u8 cfg_eq_res_3_0[1];    //CTLE gain control.
     u8 cfg_eqR_byp[1]        ;
     u8 cfg_eqC_force_3_0[1]  ;
     u8 cfg_en_dfedig[1]      ;
     u8 cfg_sum_setcm_en[1]   ;
-      
+
     //r_misc_reg
     u8 cfg_en_preemph[1];   //Unused in current IP as per Tony 08/29/2018.
     u8 cfg_itx_ippreemp_base_1_0[1]; //Unused in current IP as per Tony 08/29/2018.
-      
+
     //r_swing_reg;
     u8 cfg_itx_ipdriver_base_2_0[1]           ;
     u8 cfg_ibias_tune_reserve_5_0[1]          ;
     u8 cfg_txswing_half[1]                    ;
-      
-    //r_cdr_from_hwt this is cfg controlled. 
+
+    //r_cdr_from_hwt this is cfg controlled.
     u8 cfg_dis_2ndOrder[1]      ;              //  2nd order CDR disable signal.
-    u8 cfg_rx_ssc_lh[1]         ;              //  CDR operation rate selection 
+    u8 cfg_rx_ssc_lh[1]         ;              //  CDR operation rate selection
     u8 cfg_pi_floop_steps_1_0[1] ;             //  Frequency loop PI step selection
     u8 cfg_pi_ext_dac_23_16[1]  ;     //  2nd order CDR digital lowpass filter select
     u8 cfg_pi_ext_dac_15_8[1]     ;   //  2nd order CDR digital lowpass filter select
     u8 cfg_iscan_ext_dac_7_0[1]  ;     //CDR clock phase tuning parameter; Silicon Dependend;
-    
+
     //RX CDR  and TX driver register Settings
     u8 cfg_cdr_kf_gen1_2_0[1]  ;   //CDR 1st order Gain Adjust GEN1
     u8 cfg_cdr_kf_gen2_2_0[1]  ;   //CDR 1st order Gain Adjust GEN2
     u8 cfg_cdr_kf_gen3_2_0[1]  ;   //CDR 1st order Gain Adjust GEN3
     u8 cfg_cdr_kf_gen4_2_0[1]  ;   //CDR 1st order Gain Adjust GEN4
     u8 r_cdr_m_gen1_7_0[1]     ;   //CDR 1st order LP filter select GEN1
-    u8 cfg_pi_bw_gen1_3_0[1]   ;   //CDR PI BW Adj. GEN1 Silicon Dependend   
+    u8 cfg_pi_bw_gen1_3_0[1]   ;   //CDR PI BW Adj. GEN1 Silicon Dependend
     u8 cfg_pi_bw_gen2[1]      ;    //CDR PI BW Adj. GEN2
     u8 cfg_pi_bw_gen3[1]      ;    //CDR PI BW Adj. GEN3
     u8 cfg_pi_bw_gen4[1]      ;    //CDR PI BW Adj. GEN4
@@ -118,37 +118,37 @@ typedef struct {
     u8 cfg_pi_ext_dac_7_0[1]   ;   //DFE clock phase tuning parameter; Silicon Dependend;
     u8 cfg_pi_steps[1]            ;
     u8 cfg_mp_max_3_0[1]          ;
-    u8 cfg_rstn_dfedig[1]     ;    // DFE Reset; it is reset automatically after assert and release of pclk_gating 
-      
+    u8 cfg_rstn_dfedig[1]     ;    // DFE Reset; it is reset automatically after assert and release of pclk_gating
+
     u8 cfg_alos_thr_3_0[1]     ;             //Voltage threshold for squelch detection
-      
+
     u8 cfg_predrv_slewrate_1_0[1] ;          // ??
     u8 cfg_itx_ipcml_base_1_0[1]  ;          // predriver current setting in TX
-    u8 cfg_ip_pre_base_1_0[1]     ;          // ?? 
-      
+    u8 cfg_ip_pre_base_1_0[1]     ;          // ??
+
     u8 r_cdr_m_gen2_7_0[1]        ;  //  CDR 1st order LP filter select GEN2
     u8 r_cdr_m_gen3_7_0[1]        ;  //  CDR 1st order LP filter select GEN3
     u8 r_cdr_m_gen4_7_0[1]        ;  //  CDR 1st order LP filter select GEN4
-    
+
     u8 r_en_auto_cdr_rstn[1]     ;           //  Lane CDR auto reset function enable
-      
+
     u8 cfg_oscal_afe[1]          ;
     u8 cfg_pd_osdac_afe[1]       ;
     u8 cfg_resetb_oscal_afe[2]   ;
-    
-    // TX SSC 
+
+    // TX SSC
     u8 cfg_center_spreading[1] ;  //  Lane SSC type selection
     u8 cfg_McntMaxVal_4_0[1]    ; //  Lane SSC spreading range contrl
     u8 cfg_ncntMaxVal_7_0[1]   ;
     u8 cfg_ncntMaxVal_10_8[1]   ;
     u8 cfg_ssc_en[1]          ;    //  Lane SSC Enable
 
-    u8 cfg_tx2rx_lp_en[1];    //LM1 
-    u8 cfg_txlb_en[1]    ; 
+    u8 cfg_tx2rx_lp_en[1];    //LM1
+    u8 cfg_txlb_en[1]    ;
 
 
     u8 cfg_rx2tx_lp_en[1];     //LSx
-    u8 cfg_rxlb_en[1]    ; 
+    u8 cfg_rxlb_en[1]    ;
     u8 r_tx_pol_inv[1];
     u8 r_rx_pol_inv[1];
 } vtss_sd10g28_setup_struct_t;
@@ -173,7 +173,6 @@ static inline void _reg_wrm(void *io, u32 v, u32 m)
 	val = (val & ~m) | (v & m);
 	//printf("writel(0x%09llx, 0x%08x)\n", (u64) io, val);
 	writel(val, io);
-	VTSS_MSLEEP(1);
 }
 
 static inline u64 vtss_to_sd_cmu(u32 indx)

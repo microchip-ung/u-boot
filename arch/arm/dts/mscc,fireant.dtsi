@@ -241,6 +241,7 @@
 			      <6 0x10504000 0x80000>,  // DSM
 			      <6 0x112c0000 0x80000>,  // EACL
 			      <6 0x11080000 0x80000>,  // VCAP_SUPER
+			      <6 0x11580000 0x80000>,  // HSCH
 			      <6 0x10130000 0x10000>;  // PORT_CONF
 			reg-names = "port0", "port1", "port2", "port3",
 			      "port4", "port5", "port6", "port7", "port8",
@@ -259,7 +260,8 @@
 			      "ana_ac", "ana_cl",
 			      "ana_l2", "asm", "lrn", "qfwd",
 			      "qs", "qsys", "rew",
-			      "vop", "dsm", "eacl", "vcap_super", "port_conf";
+			      "vop", "dsm", "eacl", "vcap_super",
+			      "hsch", "port_conf";
 
 			ethernet-ports {
 				#address-cells = <1>;
