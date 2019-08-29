@@ -97,6 +97,7 @@
 
 #define QS_XTR_GRP_CFG(x)			(4 * (x))
 #define		QS_XTR_GRP_CFG_MODE(x)			((x) << 2)
+#define		QS_XTR_GRP_CFG_STATUS_WORD_POS		BIT(1)
 #define		QS_XTR_GRP_CFG_BYTE_SWAP		BIT(0)
 #define QS_INJ_GRP_CFG(x)			(0x24 + (x) * 4)
 #define		QS_INJ_GRP_CFG_MODE(x)			((x) << 2)
@@ -174,7 +175,8 @@ static void serval_cpu_capture_setup(struct serval_private *priv)
 		 * Do byte-swap and expect status after last data word
 		 * Extraction: Mode: manual extraction) | Byte_swap
 		 */
-		writel(QS_XTR_GRP_CFG_MODE(1) | QS_XTR_GRP_CFG_BYTE_SWAP,
+		writel(QS_XTR_GRP_CFG_MODE(1) | QS_XTR_GRP_CFG_BYTE_SWAP |
+		       QS_XTR_GRP_CFG_STATUS_WORD_POS,
 		       priv->regs[QS] + QS_XTR_GRP_CFG(i));
 		/*
 		 * Injection: Mode: manual extraction | Byte_swap

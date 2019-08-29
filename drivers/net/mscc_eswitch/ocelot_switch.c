@@ -211,7 +211,8 @@ static void ocelot_cpu_capture_setup(struct ocelot_private *priv)
 		 * Do byte-swap and expect status after last data word
 		 * Extraction: Mode: manual extraction) | Byte_swap
 		 */
-		writel(QS_XTR_GRP_CFG_MODE(1) | QS_XTR_GRP_CFG_BYTE_SWAP,
+		writel(QS_XTR_GRP_CFG_MODE(1) | QS_XTR_GRP_CFG_BYTE_SWAP |
+		       QS_XTR_GRP_CFG_STATUS_WORD_POS,
 		       priv->regs[QS] + QS_XTR_GRP_CFG(i));
 		/*
 		 * Injection: Mode: manual extraction | Byte_swap
