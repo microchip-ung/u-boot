@@ -31,10 +31,13 @@ static struct mscc_miim_dev miim[FIREANT_MIIM_BUS_COUNT];
 static int miim_count;
 static struct fireant_private *dev_priv;
 
-#define NPI_PORT		64
-#define CPU_PORT		65
-#define MAC_VID			0
-#define PGID_BASE         	65
+#define MAX_PORT		65
+#define NPI_PORT		(MAX_PORT-1)
+#define CPU_PORT		MAX_PORT
+#define MAC_VID			1 /* Also = FID 1 */
+#define PGID_L2_UC		(MAX_PORT + 0)
+#define PGID_L2_MC		(MAX_PORT + 1)
+#define PGID_BASE         	(MAX_PORT + 10)
 #define PGID_BROADCAST		(PGID_BASE + 0)
 #define PGID_HOST		(PGID_BASE + 1)
 #define ETH_ALEN		6
@@ -51,18 +54,18 @@ static const char * const regs_names[] = {
 	"port49", "port50", "port51", "port52", "port53", "port54", "port55",
 	"port56", "port57", "port58", "port59", "port60", "port61", "port62",
 	"port63", "port64",
-	"ana_ac", "ana_cl", "ana_l2", "asm", "lrn",
+	"ana_ac", "ana_cl", "ana_l2", "ana_l3", "asm", "lrn",
 	"qfwd", "qs", "qsys", "rew",
 	"vop", "dsm", "eacl", "vcap_super", "hsch", "port_conf",
 };
 
 #define REGS_NAMES_COUNT ARRAY_SIZE(regs_names) + 1
-#define MAX_PORT 65
 
 enum fireant_ctrl_regs {
 	ANA_AC = MAX_PORT,
 	ANA_CL,
 	ANA_L2,
+	ANA_L3,
 	ASM,
 	LRN,
 	QFWD,
@@ -95,12 +98,15 @@ enum fireant_ctrl_regs {
 #define ANA_AC_PGID_CFG(base, gi)         SWITCHREG_IX(base,0x30000,gi,4,0,0)
 #define ANA_AC_PGID_CFG1(base, gi)        SWITCHREG_IX(base,0x30000,gi,4,0,1)
 #define ANA_AC_PGID_CFG2(base, gi)        SWITCHREG_IX(base,0x30000,gi,4,0,2)
+#define ANA_AC_PGID_MISC_CFG(base, gi)    SWITCHREG_IX(base,0x30000,gi,4,0,3)
 #define ASM_STAT_CFG(base)                SWITCHREG(base, 0x2080)
 #define QSYS_CAL_AUTO(base, ri)           SWITCHREG(base, 0x240 + (ri))
 #define QSYS_CAL_CTRL(base)               SWITCHREG(base, 0x249)
 #define  QSYS_CAL_CTRL_CAL_MODE(x)               (GENMASK(14,11) & ((x) << 11))
 #define  QSYS_CAL_CTRL_CAL_MODE_MASK             GENMASK(14,11)
 #define ASM_PORT_CFG(base, ri)            SWITCHREG(base, 0x2107 + (ri))
+#define  ASM_PORT_CFG_PAD_ENA		         BIT(6)
+#define  ASM_PORT_CFG_FRM_AGING_DIS              BIT(7)
 #define  ASM_PORT_CFG_NO_PREAMBLE_ENA            BIT(9)
 #define  ASM_PORT_CFG_INJ_FORMAT_CFG(x)          (GENMASK(3,2) & ((x) << 2))
 #define QS_INJ_GRP_CFG(base, ri)          SWITCHREG(base, 0x9 + (ri))
@@ -109,6 +115,8 @@ enum fireant_ctrl_regs {
 #define  QFWD_SWITCH_PORT_MODE_PORT_ENA          BIT(19)
 #define ANA_L2_FWD_CFG(base)              SWITCHREG(base, 0x228c2)
 #define  ANA_L2_FWD_CFG_CPU_DMAC_COPY_ENA        BIT(6)
+#define ANA_L2_LRN_CFG(base)              SWITCHREG(base, 0x228c3)
+#define  ANA_L2_LRN_CFG_VSTAX_BASIC_LRN_MODE_ENA BIT(16)
 #define DEV1G_PCS1G_CFG(target)           SWITCHREG(target, 0x16)
 #define  DEV1G_PCS1G_CFG_PCS_ENA                 BIT(0)
 #define DEV1G_USXGMII_PCS_SD_CFG(target)  SWITCHREG(target, 0xb)
@@ -136,6 +144,8 @@ enum fireant_ctrl_regs {
 #define  ANA_CL_VLAN_CTRL_VLAN_AWARE_ENA         BIT(19)
 #define  ANA_CL_VLAN_CTRL_VLAN_POP_CNT(x)        (GENMASK(18,17) & ((x) << 17))
 #define ANA_CL_CAPTURE_BPDU_CFG(target, gi) SWITCHREG_IX(target,0x8000,gi,128,0,49)
+#define ANA_CL_FILTER_CTRL(target, gi)      SWITCHREG_IX(target,0x8000,gi,128,0,1)
+#define  ANA_CL_FILTER_CTRL_FORCE_FCS_UPDATE_ENA BIT(0)
 #define LRN_COMMON_ACCESS_CTRL(base)      SWITCHREG(base, 0x0)
 #define  LRN_COMMON_ACCESS_CTRL_CPU_ACCESS_CMD(x)  (GENMASK(4,1) & ((x) << 1))
 #define  LRN_COMMON_ACCESS_CTRL_MAC_TABLE_ACCESS_SHOT     BIT(0)
@@ -144,7 +154,7 @@ enum fireant_ctrl_regs {
 #define LRN_MAC_ACCESS_CFG2(base)         SWITCHREG(base, 0x3)
 #define  LRN_MAC_ACCESS_CFG2_MAC_ENTRY_ADDR(x)     (GENMASK(11,0) & ((x) << 0))
 #define  LRN_MAC_ACCESS_CFG2_MAC_ENTRY_ADDR_MASK   GENMASK(11,0)
-#define  LRN_MAC_ACCESS_CFG2_MAC_ENTRY_ADDR_TYPE(x) (GENMASK(14,12) & ((x) << 12))
+#define  LRN_MAC_ACCESS_CFG2_MAC_ENTRY_TYPE(x)     (GENMASK(14,12) & ((x) << 12))
 #define  LRN_MAC_ACCESS_CFG2_MAC_ENTRY_VLD         BIT(15)
 #define  LRN_MAC_ACCESS_CFG2_MAC_ENTRY_LOCKED      BIT(16)
 #define  LRN_MAC_ACCESS_CFG2_MAC_ENTRY_CPU_COPY    BIT(23)
@@ -158,6 +168,8 @@ enum fireant_ctrl_regs {
 #define PORT_CONF_DEV10G_MODES(base)      SWITCHREG(base, 0x1)
 #define DSM_DEV_TX_STOP_WM_CFG(base, ri)  SWITCHREG(base, 0x159 + (ri))
 #define  DSM_DEV_TX_STOP_WM_CFG_DEV10G_SHADOW_ENA  BIT(8)
+#define ANA_L3_VLAN_CTRL(base)            SWITCHREG(base, 0x1e211)
+#define ANA_L3_VLAN_CFG(base, gi)         SWITCHREG_IX(base,0x0,gi,16,0,2)
 
 static const unsigned long fireant_regs_qs[] = {
 	[MSCC_QS_XTR_RD] = 0x8,
@@ -165,6 +177,36 @@ static const unsigned long fireant_regs_qs[] = {
 	[MSCC_QS_XTR_DATA_PRESENT] = 0x1c,
 	[MSCC_QS_INJ_WR] = 0x2c,
 	[MSCC_QS_INJ_CTRL] = 0x34,
+};
+
+#define IFH_FMT_NONE  0		/* No IFH */
+#define IFH_FMT_IFH   1		/* Only IFH */
+#define IFH_FMT_SHORT 2		/* MAC encap, IFH */
+
+#define CONFIG_IFH_FMT     IFH_FMT_NONE
+#define CONFIG_VLAN_ENABLE
+//#define CONFIG_CPU_PGID_ENA
+//#define CONFIG_CPU_BPDU_ENA
+#define CONFIG_CPU_MACENTRY_ENA
+
+#define IFH_ID_FIREANT			0x0b
+static u8 ifh_fireant[] =
+{
+#if (CONFIG_IFH_FMT == IFH_FMT_SHORT)
+	/* MAC (long) encapsulation (MAC_ENCAP_LEN) */
+        0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
+	0xfe, 0xff, 0xff, 0xff, 0xff, 0xff,
+	0x88, 0x80, 0x00, IFH_ID_FIREANT,
+#endif
+	/* IFH start */
+	0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+	0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+	/* v-rsv1 = 1 */
+	0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+	/* f-update-fcs 1 f-src-port 66 m-pipeline-act 2 */
+	0x00, 0x00, 0x00, 0x08, 0x00, 0x10, 0x88, 0x00,
+	0x00, 0x00, 0x00, 0x00,
+	/* Ethernet hdr hereafter */
 };
 
 enum {
@@ -193,6 +235,21 @@ extern void fireant_serdes_port_init(int port,
 				     u32 serdes_idx);
 
 extern void fireant_serdes_cmu_init(void);
+
+static void hexdump(u8 *buf, int len)
+{
+#if 0
+	int i;
+
+	len = min(len, 60);
+	for (i = 0; i < len; i++) {
+		if ((i % 16) == 0)
+			printf("%s%p: ", i ? "\n" : "", &buf[i]);
+		printf("%02x ", buf[i]);
+	}
+	printf("\n");
+#endif
+}
 
 static int ram_init(u32 val, void __iomem *addr)
 {
@@ -223,9 +280,6 @@ static int fireant_switch_init(struct fireant_private *priv)
 	/* Reset counters */
 	writel(0x1, ANA_AC_STAT_PORT_STAT_RESET(priv->regs[ANA_AC]));
 	writel(0x1, ASM_STAT_CFG(priv->regs[ASM]));
-
-	/* Enable switch-core and queue system */
-	writel(0x1, HSCH_RESET_CFG(priv->regs[HSCH]));
 
 	return 0;
 }
@@ -291,15 +345,45 @@ static void fireant_switch_config(struct fireant_private *priv)
 	writel(0x00000000, ANA_AC_PGID_CFG(priv->regs[ANA_AC], PGID_HOST));
 	writel(0x00000000, ANA_AC_PGID_CFG1(priv->regs[ANA_AC], PGID_HOST));
 	writel(0x00000000, ANA_AC_PGID_CFG2(priv->regs[ANA_AC], PGID_HOST));
+
+#if defined(CONFIG_CPU_PGID_ENA)
+	/* CPU copy UC+MC:FLOOD */
+	writel(1, ANA_AC_PGID_MISC_CFG(priv->regs[ANA_AC], PGID_L2_MC));
+	writel(1, ANA_AC_PGID_MISC_CFG(priv->regs[ANA_AC], PGID_L2_UC));
+#endif
+
+	/* HACK: Convenience XQS XQS:SYSTEM:STAT_CFG */
+	writel(CPU_PORT << 5, 0x6110c1dcc);
+
+#if defined(CONFIG_VLAN_ENABLE)
+	/* VLAN aware CPU port */
+	writel(ANA_CL_VLAN_CTRL_VLAN_AWARE_ENA |
+	       ANA_CL_VLAN_CTRL_VLAN_POP_CNT(1) |
+	       MAC_VID,
+	       ANA_CL_VLAN_CTRL(priv->regs[ANA_CL], CPU_PORT));
+	/* XXX: Map PVID = FID, DISABLE LEARNING  */
+	writel((MAC_VID << 8) | BIT(3),
+	       ANA_L3_VLAN_CFG(priv->regs[ANA_L3], MAC_VID));
+	/* Enable VLANs */
+	writel(1, ANA_L3_VLAN_CTRL(priv->regs[ANA_L3]));
+#endif
+
+	/* Enable switch-core and queue system */
+	writel(0x1, HSCH_RESET_CFG(priv->regs[HSCH]));
+
+	/* Flush queues */
+	mscc_flush(priv->regs[QS], fireant_regs_qs);
 }
 
 static void fireant_cpu_capture_setup(struct fireant_private *priv)
 {
 	debug("%s\n", __FUNCTION__);
 
-	/* ASM: No preamble and IFH prefix on CPU injected frames */
-	writel(ASM_PORT_CFG_NO_PREAMBLE_ENA |
-	       ASM_PORT_CFG_INJ_FORMAT_CFG(1),
+	/* ASM CPU port: Disable aging, No preamble/IFH, enable padding */
+	writel(ASM_PORT_CFG_FRM_AGING_DIS |
+	       ASM_PORT_CFG_PAD_ENA |
+	       ASM_PORT_CFG_NO_PREAMBLE_ENA |
+	       ASM_PORT_CFG_INJ_FORMAT_CFG(CONFIG_IFH_FMT),
 	       ASM_PORT_CFG(priv->regs[ASM], CPU_PORT));
 
 	/* Set Manual injection via DEVCPU_QS registers for CPU queue 0 */
@@ -311,6 +395,16 @@ static void fireant_cpu_capture_setup(struct fireant_private *priv)
 	/* Enable CPU port for any frame transfer */
 	setbits_le32(QFWD_SWITCH_PORT_MODE(priv->regs[QFWD], CPU_PORT),
 		     QFWD_SWITCH_PORT_MODE_PORT_ENA);
+
+	/* Recalc injected frame FCS */
+	setbits_le32(ANA_CL_FILTER_CTRL(priv->regs[ANA_CL], CPU_PORT),
+		     ANA_CL_FILTER_CTRL_FORCE_FCS_UPDATE_ENA);
+
+#if 0
+	/* Enable basic learning mode */
+	setbits_le32(ANA_L2_LRN_CFG(priv->regs[ANA_L2]),
+		     ANA_L2_LRN_CFG_VSTAX_BASIC_LRN_MODE_ENA);
+#endif
 
 	/* Send a copy to CPU when found as forwarding entry */
 	setbits_le32(ANA_L2_FWD_CFG(priv->regs[ANA_L2]),
@@ -370,14 +464,18 @@ static void fireant_port_init(struct fireant_private *priv, int port, u32 mac_if
 	       DEV1G_DEV_RST_CTRL_USX_PCS_RX_RST,
 	       DEV1G_DEV_RST_CTRL(regs));
 
+#if defined(CONFIG_VLAN_ENABLE)
 	/* Make VLAN aware for CPU traffic */
 	writel(ANA_CL_VLAN_CTRL_VLAN_AWARE_ENA |
 	       ANA_CL_VLAN_CTRL_VLAN_POP_CNT(1) |
 	       MAC_VID,
 	       ANA_CL_VLAN_CTRL(priv->regs[ANA_CL], port));
+#endif
 
-	/* TEMP - XXX */
+#if defined(CONFIG_CPU_BPDU_ENA)
+	/* Enable BPDU redirect for debugging */
 	writel(0x55555555, ANA_CL_CAPTURE_BPDU_CFG(priv->regs[ANA_CL], port));
+#endif
 
 	/* Enable CPU port for any frame transfer */
 	setbits_le32(QFWD_SWITCH_PORT_MODE(priv->regs[QFWD], port),
@@ -395,7 +493,8 @@ static inline int fireant_vlant_wait_for_completion(struct fireant_private *priv
 }
 
 static void mac_table_write_entry(struct fireant_private *priv,
-				  const unsigned char *mac)
+				  const unsigned char *mac,
+				  u16 vid)
 {
 	u32 macl = 0, mach = 0;
 
@@ -403,7 +502,7 @@ static void mac_table_write_entry(struct fireant_private *priv,
 	 * Set the MAC address to handle and the vlan associated in a format
 	 * understood by the hardware.
 	 */
-	mach |= MAC_VID << 16;
+	mach |= vid << 16;
 	mach |= ((u32)mac[0]) << 8;
 	mach |= ((u32)mac[1]) << 0;
 	macl |= ((u32)mac[2]) << 24;
@@ -413,42 +512,49 @@ static void mac_table_write_entry(struct fireant_private *priv,
 
 	writel(mach, LRN_MAC_ACCESS_CFG0(priv->regs[LRN]));
 	writel(macl, LRN_MAC_ACCESS_CFG1(priv->regs[LRN]));
-
 }
 
 static int fireant_mac_table_add(struct fireant_private *priv,
 				 const unsigned char *mac, int pgid)
 {
+#if defined(CONFIG_CPU_MACENTRY_ENA)
 	debug("%s: Add %02x:%02x:%02x:%02x:%02x:%02x pgid %d\n",
 	      __FUNCTION__,
 	      mac[0], mac[1], mac[2],
 	      mac[3], mac[4], mac[5], pgid);
 
-	mac_table_write_entry(priv, mac);
+	mac_table_write_entry(priv, mac, MAC_VID);
 
-	writel(LRN_MAC_ACCESS_CFG2_MAC_ENTRY_ADDR(pgid) |
-	       LRN_MAC_ACCESS_CFG2_MAC_ENTRY_ADDR_TYPE(0x3) |
+	writel(LRN_MAC_ACCESS_CFG2_MAC_ENTRY_ADDR(pgid - MAX_PORT) |
+	       LRN_MAC_ACCESS_CFG2_MAC_ENTRY_TYPE(0x3) |
 	       LRN_MAC_ACCESS_CFG2_MAC_ENTRY_CPU_COPY |
 	       LRN_MAC_ACCESS_CFG2_MAC_ENTRY_CPU_QU(0) |
 	       LRN_MAC_ACCESS_CFG2_MAC_ENTRY_VLD |
-	       LRN_MAC_ACCESS_CFG2_MAC_ENTRY_LOCKED,
+	       0 /*LRN_MAC_ACCESS_CFG2_MAC_ENTRY_LOCKED*/,
 	       LRN_MAC_ACCESS_CFG2(priv->regs[LRN]));
 
 	writel(LRN_COMMON_ACCESS_CTRL_MAC_TABLE_ACCESS_SHOT,
 	       LRN_COMMON_ACCESS_CTRL(priv->regs[LRN]));
 
 	return fireant_vlant_wait_for_completion(priv);
+#else
+	return 0;
+#endif
 }
 
 static int fireant_mac_table_getnext(struct fireant_private *priv,
 				     unsigned char *mac,
-				     int *addr)
+				     int *addr,
+				     u32 *pvid,
+				     u32 *cfg0p,
+				     u32 *cfg1p,
+				     u32 *cfg2p)
 {
 	int ret;
 
 	//debug("%s: start\n", __FUNCTION__);
 
-	mac_table_write_entry(priv, mac);
+	mac_table_write_entry(priv, mac, *pvid);
 
 	writel(LRN_SCAN_NEXT_CFG_UNTIL_FOUND_ENA,
 	       LRN_SCAN_NEXT_CFG(priv->regs[LRN]));
@@ -472,6 +578,10 @@ static int fireant_mac_table_getnext(struct fireant_private *priv,
 			mac[4] = ((cfg1 >> 8)  & 0xff);
 			mac[5] = ((cfg1 >> 0)  & 0xff);
 			*addr = LRN_MAC_ACCESS_CFG2_MAC_ENTRY_ADDR_MASK & cfg2;
+			*pvid = cfg0 >> 16;
+			*cfg0p = cfg0;
+			*cfg1p = cfg1;
+			*cfg2p = cfg2;
 		} else {
 			ret = 1;
 		}
@@ -480,16 +590,6 @@ static int fireant_mac_table_getnext(struct fireant_private *priv,
 	//debug("%s: ret %d\n", __FUNCTION__, ret);
 
 	return ret;
-}
-
-static int fireant_write_hwaddr(struct udevice *dev)
-{
-	struct fireant_private *priv = dev_get_priv(dev);
-	struct eth_pdata *pdata = dev_get_platdata(dev);
-
-	debug("%s\n", __FUNCTION__);
-
-	return fireant_mac_table_add(priv, pdata->enetaddr, PGID_HOST);
 }
 
 static int fireant_initialize(struct fireant_private *priv)
@@ -542,30 +642,35 @@ static int fireant_start(struct udevice *dev)
 
 static void fireant_stop(struct udevice *dev)
 {
+	struct fireant_private *priv = dev_get_priv(dev);
+
 	debug("%s\n", __FUNCTION__);
+
+	/* Disable switch-core and queue system */
+	writel(0x0, HSCH_RESET_CFG(priv->regs[HSCH]));
 }
 
 static int fireant_send(struct udevice *dev, void *packet, int length)
 {
 	struct fireant_private *priv = dev_get_priv(dev);
-	u32 ifh[IFH_LEN];
-	u32 *buf = packet;
-
-	return 0;
+	u32 *ifh;
+	size_t ifh_len;
 
 	debug("%s: %d bytes\n", __FUNCTION__, length);
+	hexdump(packet, length);
 
-	memset(ifh, '\0', IFH_LEN);
-
-	/* Set DST PORT_MASK */
-	ifh[0] = htonl(0);
-	ifh[1] = htonl(0x1FFFFF);
-	ifh[2] = htonl(~0);
-	/* Set DST_MODE to INJECT and UPDATE_FCS */
-	ifh[5] = htonl(0x4c0);
+	if (CONFIG_IFH_FMT > IFH_FMT_NONE) {
+		ifh = (u32*) ifh_fireant;
+		ifh_len = sizeof(ifh_fireant)/sizeof(u32);
+		debug("%s: Encap %zd bytes\n", __FUNCTION__, sizeof(ifh_fireant));
+		hexdump(ifh_fireant, sizeof(ifh_fireant));
+	} else {
+		ifh = NULL;
+		ifh_len = 0;
+	}
 
 	return mscc_send(priv->regs[QS], fireant_regs_qs,
-			 ifh, IFH_LEN, buf, length);
+			 ifh, ifh_len, packet, length);
 }
 
 static int fireant_recv(struct udevice *dev, int flags, uchar **packetp)
@@ -581,8 +686,17 @@ static int fireant_recv(struct udevice *dev, int flags, uchar **packetp)
 
 	*packetp = net_rx_packets[0];
 
-	if (byte_cnt > 0)
-		debug("%s: Got %d bytes\n", __FUNCTION__, byte_cnt);
+	if (byte_cnt > 0) {
+		if (byte_cnt >= ETH_FCS_LEN) {
+			byte_cnt -= ETH_FCS_LEN;
+			debug("%s: Got %d bytes\n", __FUNCTION__, byte_cnt);
+			hexdump(*packetp, byte_cnt);
+		} else {
+			debug("%s: Got undersized frame = %d bytes\n",
+			      __FUNCTION__, byte_cnt);
+			byte_cnt = 0; /* Runt? */
+		}
+	}
 
 	return byte_cnt;
 }
@@ -745,7 +859,7 @@ static const struct eth_ops fireant_ops = {
 	.stop         = fireant_stop,
 	.send         = fireant_send,
 	.recv         = fireant_recv,
-	.write_hwaddr = fireant_write_hwaddr,
+	//.write_hwaddr = fireant_write_hwaddr,
 };
 
 static const struct udevice_id mscc_fireant_ids[] = {
@@ -770,14 +884,16 @@ static int do_switch(cmd_tbl_t *cmdtp, int flag, int argc,
 	struct fireant_private *priv = dev_priv;
 	unsigned char mac[ETH_ALEN];
 	int i, addr, cnt = 0;
+	u32 cfg0, cfg1, cfg2;
 
 	if (priv) {
 		memset(mac, 0, sizeof(mac));
-		while (fireant_mac_table_getnext(priv, mac, &addr) == 0) {
-			printf("%4d: %02x:%02x:%02x:%02x:%02x:%02x %d\n",
+		u32 vid = 0;
+		while (fireant_mac_table_getnext(priv, mac, &addr, &vid, &cfg0, &cfg1, &cfg2) == 0) {
+			printf("%4d: %02x:%02x:%02x:%02x:%02x:%02x %d:%d 0x%08x 0x%08x 0x%08x\n",
 			       cnt++,
 			       mac[0], mac[1], mac[2],
-			       mac[3], mac[4], mac[5], addr);
+			       mac[3], mac[4], mac[5], vid, addr, cfg0, cfg1, cfg2);
 		}
 		for (i = 0; i < MAX_PORT; i++)
 			if (priv->ports[i].active) {

@@ -231,6 +231,7 @@
 			      <6 0x11900000 0x100000>, // ANA_AC
 			      <6 0x11400000 0x100000>, // ANA_CL
 			      <6 0x11800000 0x100000>, // ANA_L2
+			      <6 0x11480000 0x100000>, // ANA_L3
 			      <6 0x10600000 0x10000>,  // ASM
 			      <6 0x11060000 0x10000>,  // LRN
 			      <6 0x110b0000 0x10000>,  // QFWD
@@ -258,7 +259,7 @@
 			      "port59", "port60", "port61", "port62", "port63",
 			      "port64",
 			      "ana_ac", "ana_cl",
-			      "ana_l2", "asm", "lrn", "qfwd",
+			      "ana_l2", "ana_l3", "asm", "lrn", "qfwd",
 			      "qs", "qsys", "rew",
 			      "vop", "dsm", "eacl", "vcap_super",
 			      "hsch", "port_conf";
