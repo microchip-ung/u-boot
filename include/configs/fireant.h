@@ -22,7 +22,7 @@
 
 #if defined(CONFIG_ENV_IS_IN_SPI_FLASH) && !defined(CONFIG_ENV_OFFSET)
 #define CONFIG_ENV_OFFSET               SZ_1M
-#define CONFIG_ENV_SECT_SIZE		    SZ_256K
+#define CONFIG_ENV_SECT_SIZE		SZ_256K
 
 #define CONFIG_SYS_REDUNDAND_ENVIRONMENT
 #define CONFIG_ENV_SIZE_REDUND		    CONFIG_ENV_SIZE
@@ -32,15 +32,17 @@
 #define PHYS_SPI			0x300000000
 #define PHYS_NAND			0x400000000
 #define PHYS_DEVICE_REG			0x600000000
-#define PHYS_DDR			 0x00000000
+#define PHYS_DDR			0x700000000
+#define VIRT_DDR			0x700000000 /* 1:1 */
 // NB: Veloce has more memory, but starts thrashing > ??? Mb
 // Real target has 2/4 GiB
 #define PHYS_SDRAM_1_SIZE		SZ_2G
 #define PHYS_PCIE_TARGET		0x900000000
 
 #define PHYS_SDRAM_1                    PHYS_DDR
-#define CONFIG_SYS_SDRAM_BASE		PHYS_DDR
-#define CONFIG_SYS_LOAD_ADDR		CONFIG_SYS_SDRAM_BASE
+#define VIRT_SDRAM_1                    VIRT_DDR
+#define CONFIG_SYS_SDRAM_BASE		VIRT_SDRAM_1
+#define CONFIG_SYS_LOAD_ADDR		(VIRT_SDRAM_1 + SZ_1G)
 
 #define CONFIG_SYS_INIT_SP_ADDR         (PHYS_DDR + SZ_128M)
 
@@ -49,8 +51,8 @@
 
 #if defined(CONFIG_CMD_MEMTEST)
 /* Allow first 128M for memory test */
-#define CONFIG_SYS_MEMTEST_START	PHYS_DDR
-#define CONFIG_SYS_MEMTEST_END		(PHYS_DDR + PHYS_SDRAM_1_SIZE - SZ_16M)
+#define CONFIG_SYS_MEMTEST_START	VIRT_SDRAM_1
+#define CONFIG_SYS_MEMTEST_END		(VIRT_SDRAM_1 + PHYS_SDRAM_1_SIZE - SZ_16M)
 #define CONFIG_SYS_MEMTEST_SCRATCH	(CONFIG_SYS_MEMTEST_END + 64)
 #endif
 
@@ -92,11 +94,12 @@
 	"rootargs=root=/dev/mtdblock4 rw rootfstype=squashfs\0"		\
 	"bootargs_extra=earlycon=ns16550a,mmio32,0x600100000 uio_pdrv_genirq.of_id=generic-uio loglevel=9\0" \
 	"setup=setenv bootargs console=${console} ${mtdparts} ${rootargs} ${bootargs_extra}\0" \
-	"loadaddr=0x00000000\0"						\
 	"spi_image_off=0x300180000\0"					\
 	"spi_image_len=0x000800000\0"					\
 	"spiboot=run setup; sf probe; mtdparts; bootm ${spi_image_off}#${pcb}\0" \
-	"ubupdate=sf probe; sf update 0x10000000 0 0x80000\0"		\
+	"ubupdate=sf probe; sf update ${loadaddr} 0 0xa0000\0"		\
+	"ramroot=env set rootargs root=/dev/ram0 rw rootfstype=squashfs\0" \
+	"ramboot=run ramroot; run setup; bootm ${loadaddr}\0" \
 	"bootdelay=3\0"
 
 #endif	/* __INCL_INCLUDE_CONFIGS_FIREANT__ */

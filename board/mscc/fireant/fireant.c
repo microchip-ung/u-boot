@@ -23,11 +23,12 @@ DECLARE_GLOBAL_DATA_PTR;
 enum {
 	BOARD_TYPE_PCB125 = 0xAABBEE00,
 	BOARD_TYPE_PCB134,
+	BOARD_TYPE_PCB135,
 };
 
 static struct mm_region fa_mem_map[] = {
 	{
-		.virt = PHYS_SDRAM_1,
+		.virt = VIRT_SDRAM_1,
 		.phys = PHYS_SDRAM_1,
 		.size = PHYS_SDRAM_1_SIZE,
 		.attrs = PTE_BLOCK_MEMTYPE(MT_NORMAL) |
@@ -61,11 +62,12 @@ void reset_cpu(ulong ignore)
 int board_phy_config(struct phy_device *phydev)
 {
 	gd->board_type = BOARD_TYPE_PCB134; /* XXX */
-	if (gd->board_type == BOARD_TYPE_PCB134) {
+	if (gd->board_type == BOARD_TYPE_PCB134 ||
+	    gd->board_type == BOARD_TYPE_PCB135) {
 		debug("board_phy_config: phy_write(SGMII/CAT5)\n");
 		/* reg 23 - PHY Control Register #1 */
 		/* Setup skew and RX idle clock, datasheet table 36. */
-		/* 15:12 - AC/Media Interface Mode Select: 
+		/* 15:12 - AC/Media Interface Mode Select:
 		 * SGMII CAT5:
 		 * Modified Clause 37 auto-negotiation disabled,
 		 * 625MHz SCLK Clock Disabled
@@ -181,18 +183,22 @@ void external_cs_manage(struct udevice *dev, bool nen)
 	u32 cs = spi_chip_select(dev);
 	if (enable) {
 		u32 mask = ~BIT(cs); /* Active low */
-		/* SI owner */
+		/* SI owner - SIMC */
 		clrsetbits_le32(MSCC_CPU_GENERAL_CTRL,
+				MSCC_M_CPU_GENERAL_CTRL_IF_SI2_OWNER |
 				MSCC_M_CPU_GENERAL_CTRL_IF_SI_OWNER,
+				MSCC_F_CPU_GENERAL_CTRL_IF_SI2_OWNER(1) |
 				MSCC_F_CPU_GENERAL_CTRL_IF_SI_OWNER(2));
 		/* CS value */
 		clrsetbits_le32(MSCC_CPU_SS_FORCE,
 				MSCC_M_CPU_SS_FORCE_SS_FORCE,
 				MSCC_F_CPU_SS_FORCE_SS_FORCE(mask));
 	} else {
-		/* SI owner */
+		/* SI owner = SIBM */
 		clrsetbits_le32(MSCC_CPU_GENERAL_CTRL,
+				MSCC_M_CPU_GENERAL_CTRL_IF_SI2_OWNER |
 				MSCC_M_CPU_GENERAL_CTRL_IF_SI_OWNER,
+				MSCC_F_CPU_GENERAL_CTRL_IF_SI2_OWNER(2) |
 				MSCC_F_CPU_GENERAL_CTRL_IF_SI_OWNER(1));
 		/* CS value */
 		clrsetbits_le32(MSCC_CPU_SS_FORCE,
@@ -212,13 +218,6 @@ int board_init(void)
 
 	/* CS0 alone on boot master region 0 - SPI NOR flash */
 	writel((u16) ~BIT(0), MSCC_DEVCPU_GCB_SPI_MASTER_SS0_MASK);
-#if defined(CONFIG_DESIGNWARE_SPI)
-	/* Prepare SPI controller to be used in master mode */
-	writel(0, MSCC_CPU_SW_MODE);
-	clrsetbits_le32(MSCC_CPU_GENERAL_CTRL,
-			MSCC_M_CPU_GENERAL_CTRL_IF_SI_OWNER,
-			MSCC_F_CPU_GENERAL_CTRL_IF_SI_OWNER(2));
-#endif
 
 #if 0
         /* LED setup */
@@ -240,6 +239,10 @@ int board_fit_config_name_match(const char *name)
 	    strcmp(name, "fireant_pcb134") == 0)
 		return 0;
 
+	if (gd->board_type == BOARD_TYPE_PCB135 &&
+	    strcmp(name, "fireant_pcb135") == 0)
+		return 0;
+
 	return -1;
 }
 #endif
@@ -251,7 +254,9 @@ static void do_board_detect(void)
 	gd->board_type = BOARD_TYPE_PCB125;
 #elif defined (CONFIG_DDR_FIREANT_PCB134)
 	gd->board_type = BOARD_TYPE_PCB134;
-#endif	
+#elif defined (CONFIG_DDR_FIREANT_PCB135)
+	gd->board_type = BOARD_TYPE_PCB135;
+#endif
 }
 
 int embedded_dtb_select(void)
@@ -345,11 +350,15 @@ void boot0(void)
 
 	printch('#');
 	printhex8(*(u32*)PHYS_DDR);
+#if 0
+	/* DISABLED: FDMA does not honour BOOT_MODE_ENA, causing cache
+	 * coherency issues. No BOOT_MODE_ENA and 1:1 mapping used. */
 	/* Clear bootmode - DDR maps to 0x00000000 */
 	clrbits_le32(MSCC_CPU_GENERAL_CTRL, MSCC_M_CPU_GENERAL_CTRL_BOOT_MODE_ENA);
 	(void) readl(MSCC_CPU_GENERAL_CTRL); /* Must read back register */
 	printch(',');
 	printhex8(*(u32*)PHYS_DDR);
+#endif
 
 	/* Reset directly to NOR */
 	writel((u32)PHYS_SPI, MSCC_CPU_CPU0_RVBAR_LSB);
