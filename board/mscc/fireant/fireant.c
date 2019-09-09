@@ -305,7 +305,6 @@ int arch_cpu_init(void)
 		return 0;
 
 	printch('I');
-	icache_enable();
 	__asm_invalidate_dcache_all();
 	__asm_invalidate_tlb_all();
 	early_mmu_setup();
@@ -359,10 +358,6 @@ void boot0(void)
 	printch(',');
 	printhex8(*(u32*)PHYS_DDR);
 #endif
-
-	/* Reset directly to NOR */
-	writel((u32)PHYS_SPI, MSCC_CPU_CPU0_RVBAR_LSB);
-	writel((u32)(PHYS_SPI >> 32), MSCC_CPU_CPU0_RVBAR_MSB);
 
 	/* Release GIC reset */
 	clrbits_le32(MSCC_CPU_RESET, MSCC_M_CPU_RESET_GIC_RST);

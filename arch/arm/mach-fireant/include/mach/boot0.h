@@ -17,14 +17,6 @@
 	ldr	x0, =(BOOT0_SP_ADDR)
 	bic	sp, x0, #0xf	/* 16-byte alignment for ABI compliance */
 
-	/* Execute out of Flash absolute address directly such we can
-	 * remap DDR region to address zero.
-	 */
-	ldr	x0, =rom_abs_addr
-	ldr	x0, [x0]
-	br	x0
-
-from_rom:
 	/* Enable the "SRAM" / shared memory - MSCC_CPU_SUBCPU_SYS_CFG */
         dmb     sy
         mov     x0, #0x94
@@ -40,6 +32,3 @@ from_rom:
 	bl	boot0
 
 	b	reset
-
-rom_abs_addr:
-	.quad	from_rom

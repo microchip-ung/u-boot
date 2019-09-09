@@ -29,7 +29,7 @@
 #define CONFIG_ENV_OFFSET_REDUND        (CONFIG_ENV_OFFSET + CONFIG_ENV_SECT_SIZE)
 #endif
 
-#define PHYS_SPI			0x300000000
+#define PHYS_SPI			0x000000000
 #define PHYS_NAND			0x400000000
 #define PHYS_DEVICE_REG			0x600000000
 #define PHYS_DDR			0x700000000
@@ -97,7 +97,7 @@
 	"spi_image_off=0x300180000\0"					\
 	"spi_image_len=0x000800000\0"					\
 	"spiboot=run setup; sf probe; mtdparts; bootm ${spi_image_off}#${pcb}\0" \
-	"ubupdate=sf probe; sf update ${loadaddr} 0 0xa0000\0"		\
+	"ubupdate=sf probe; sf update ${loadaddr} 0 0x100000\0"		\
 	"ramroot=env set rootargs root=/dev/ram0 rw rootfstype=squashfs\0" \
 	"ramboot=run ramroot; run setup; bootm ${loadaddr}\0" \
 	"bootdelay=3\0"
