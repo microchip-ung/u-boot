@@ -25,7 +25,7 @@ static inline void my_print(const MSG_CODE val, const uint16_t msg)
 #else
 static inline void my_print(const char *what, const uint16_t msg)
 {
-#if 0
+#if defined(DEBUG)
 	printascii("print:");
 	printascii(what);
 	printch(',');
@@ -46,7 +46,7 @@ inline void barrier()
 static inline u32 reg_read(void * addr)
 {
 	u32 val = readl(addr);
-#if 0
+#if defined(DEBUG)
 	printch('R');
 	printhex2(((u64)addr) >> 32);
 	printhex8((ulong) addr);
@@ -61,7 +61,7 @@ static inline void reg_write(u32 val, void * addr)
 {
 	writel(val, addr);
 	dmb();
-#if 0
+#if defined(DEBUG)
 	printch('W');
 	printhex2(((u64)addr) >> 32);
 	printhex8((ulong) addr);
@@ -98,7 +98,7 @@ static inline void reg_write(u32 val, void * addr)
 
 // write field, source reg, destination reg
 #define wr_fld_r_r(tgt,grp,reg,fld,fld_val) \
-    wr_fld_s_r(rd_reg(tgt,grp,reg),tgt,grp,reg,fld,fld_val)   
+    wr_fld_s_r(rd_reg(tgt,grp,reg),tgt,grp,reg,fld,fld_val)
 
 // read field, source shadow
 #define rd_fld_s(shadow_val,tgt,grp,reg,fld) \

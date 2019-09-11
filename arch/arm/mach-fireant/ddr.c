@@ -34,7 +34,12 @@ inline static void config_ddr34_memory_controller_reg(void);
 #undef  params_ecc_mode
 #define params_ecc_mode 4
 
+#define __x(s)   #s
+#define mkstr(x) __x(x)
+#define DDR_TYPE "DDR" mkstr(params_mem_type)
+
 #define CPU_CLK_NS 1
+//#define READ_STATUS_REGISTERS
 
 static inline void my_wait(const uint32_t t_nsec, const uint16_t msg)
 {
@@ -67,10 +72,10 @@ uint8_t DDR_initialization(void) {
     return 1;
   } else {
     // Set DDR clock frequency
-    if(params_dfi_clk_period == 2.0) {
+    //if(params_dfi_clk_period == 2.0) {
         wr_fld_r_r (CLKGEN, LCPLL1, LCPLL1_DDR_CLK_CFG, DDR_CLK_DIV, params_clk_div);
         my_wait(1000,0xFF);
-    }
+    //}
 
     // After power-up:
     // 1. Assert the resets (presetn, core_ddrc_rstn, aresetn_n)
@@ -183,7 +188,7 @@ uint8_t DDR_initialization(void) {
           wr_fld_r_r ( DDR_UMCTL2, UMCTL2_REGS, RFSHCTL3, DIS_AUTO_REFRESH,     1);
           wr_fld_r_r ( DDR_UMCTL2, UMCTL2_REGS, PWRCTL,   POWERDOWN_EN,         0);
           wr_fld_r_r ( DDR_UMCTL2, UMCTL2_REGS, DFIMISC,  DFI_INIT_COMPLETE_EN, 0);
-          #if params_mem_type == DDR4
+          if (params_mem_type == DDR4) {
             if (DATA_training() != 0x80006fff) {
                 //Failure, write sth to gpr to monitor in simulation
                 my_print(ERROR_MSG,0xbad);
@@ -192,7 +197,7 @@ uint8_t DDR_initialization(void) {
                 //Success, write sth to gpr to monitor in simulation
                 my_print(SUCCESS,0xeeee);
             }
-          #elif params_mem_type == DDR3
+          } else if (params_mem_type == DDR3) {
             if (DATA_training() != 0x80002fff) {
                 //Failure, write sth to gpr to monitor in simulation
                 my_print(ERROR_MSG,0xbad);
@@ -201,7 +206,7 @@ uint8_t DDR_initialization(void) {
                 //Success, write sth to gpr to monitor in simulation
                 my_print(SUCCESS,0xeeee);
             }
-          #endif
+          }
 
           wr_fld_r_r ( DDR_UMCTL2, UMCTL2_REGS, RFSHCTL3, DIS_AUTO_REFRESH,     0);
           wr_fld_r_r ( DDR_UMCTL2, UMCTL2_REGS, PWRCTL,   POWERDOWN_EN,         0);
@@ -241,6 +246,13 @@ inline static uint8_t PHY_initialization(void) {
         }
         my_wait(1000,0xB3);
     }
+
+#if defined(READ_STATUS_REGISTERS)
+    (void) rd_reg ( DDR_PHY, DWC_DDRPHY_PUB, ZQ0SR);
+    (void) rd_reg ( DDR_PHY, DWC_DDRPHY_PUB, ZQ1SR);
+    (void) rd_reg ( DDR_PHY, DWC_DDRPHY_PUB, ZQ2SR);
+#endif
+
     return 1;
 }
 
@@ -319,12 +331,12 @@ inline uint32_t DATA_training(void) {
     // # Set static read mode : PGCR3.RDMODE = 2'b011
     wr_fld_r_r ( DDR_PHY, DWC_DDRPHY_PUB, PGCR3, RDMODE, 1);
 
-    #if params_mem_type == DDR4
+    if (params_mem_type == DDR4) {
     // # write PHY initialization register for Static read training, read/write bit Deskew, read/write Eye Centering training and VREF training
     wr_reg ( DDR_PHY, DWC_DDRPHY_PUB, PIR, 0x0003F001);
-    #elif params_mem_type == DDR3
+    } else if (params_mem_type == DDR3) {
     wr_reg ( DDR_PHY, DWC_DDRPHY_PUB, PIR, 0x0001F001);
-    #endif
+    }
     // echo "> Waiting for DATA training done."
     // #read PHY general status register 0
     timeout = 2000;
@@ -345,6 +357,52 @@ inline uint32_t DATA_training(void) {
     my_wait(20,0xA7);
     wr_fld_s_r       ( var, DDR_PHY, DWC_DDRPHY_PUB, PGCR0, PHYFRST, 1  );
 
+#if defined(READ_STATUS_REGISTERS)
+    // Reading DQS gating training status for each data lane
+    (void) rd_reg    (      DDR_PHY, DWC_DDRPHY_PUB, DX0RSR0            );
+    (void) rd_reg    (      DDR_PHY, DWC_DDRPHY_PUB, DX1RSR0            );
+    (void) rd_reg    (      DDR_PHY, DWC_DDRPHY_PUB, DX2RSR0            );
+    (void) rd_reg    (      DDR_PHY, DWC_DDRPHY_PUB, DX3RSR0            );
+    (void) rd_reg    (      DDR_PHY, DWC_DDRPHY_PUB, DX4RSR0            );
+
+    // Reading read leveling training status for each data lane
+    (void) rd_reg    (      DDR_PHY, DWC_DDRPHY_PUB, DX0RSR1            );
+    (void) rd_reg    (      DDR_PHY, DWC_DDRPHY_PUB, DX1RSR1            );
+    (void) rd_reg    (      DDR_PHY, DWC_DDRPHY_PUB, DX2RSR1            );
+    (void) rd_reg    (      DDR_PHY, DWC_DDRPHY_PUB, DX3RSR1            );
+    (void) rd_reg    (      DDR_PHY, DWC_DDRPHY_PUB, DX4RSR1            );
+
+    // Reading write leveling Adjument training status (Warning) for each data lane
+    (void) rd_reg    (      DDR_PHY, DWC_DDRPHY_PUB, DX0RSR2            );
+    (void) rd_reg    (      DDR_PHY, DWC_DDRPHY_PUB, DX1RSR2            );
+    (void) rd_reg    (      DDR_PHY, DWC_DDRPHY_PUB, DX2RSR2            );
+    (void) rd_reg    (      DDR_PHY, DWC_DDRPHY_PUB, DX3RSR2            );
+    (void) rd_reg    (      DDR_PHY, DWC_DDRPHY_PUB, DX4RSR2            );
+
+    // Reading write leveling Adjument training status (Error) for each data lane
+    (void) rd_reg    (      DDR_PHY, DWC_DDRPHY_PUB, DX0RSR3            );
+    (void) rd_reg    (      DDR_PHY, DWC_DDRPHY_PUB, DX1RSR3            );
+    (void) rd_reg    (      DDR_PHY, DWC_DDRPHY_PUB, DX2RSR3            );
+    (void) rd_reg    (      DDR_PHY, DWC_DDRPHY_PUB, DX3RSR3            );
+    (void) rd_reg    (      DDR_PHY, DWC_DDRPHY_PUB, DX4RSR3            );
+
+    // Reading write leveling training status (Error) for each data lane
+    (void) rd_reg    (      DDR_PHY, DWC_DDRPHY_PUB, DX0GSR0            );
+    (void) rd_reg    (      DDR_PHY, DWC_DDRPHY_PUB, DX1GSR0            );
+    (void) rd_reg    (      DDR_PHY, DWC_DDRPHY_PUB, DX2GSR0            );
+    (void) rd_reg    (      DDR_PHY, DWC_DDRPHY_PUB, DX3GSR0            );
+    (void) rd_reg    (      DDR_PHY, DWC_DDRPHY_PUB, DX4GSR0            );
+
+    wr_fld_r_r ( DDR_PHY, DWC_DDRPHY_PUB, RANKIDR, RANKRID, 0);
+
+    // Reading various timing settings for each byte lane
+    (void) rd_reg    (      DDR_PHY, DWC_DDRPHY_PUB, DX0GTR0            );
+    (void) rd_reg    (      DDR_PHY, DWC_DDRPHY_PUB, DX1GTR0            );
+    (void) rd_reg    (      DDR_PHY, DWC_DDRPHY_PUB, DX2GTR0            );
+    (void) rd_reg    (      DDR_PHY, DWC_DDRPHY_PUB, DX3GTR0            );
+    (void) rd_reg    (      DDR_PHY, DWC_DDRPHY_PUB, DX4GTR0            );
+#endif
+
     return var2;
 }
 
@@ -362,7 +420,16 @@ inline static void config_PHY_initialization_reg(void)
   wr_fld_s_r       ( var, DDR_PHY, DWC_DDRPHY_PUB, PTR1, TPLLRST,  params_tpllrst );
 
   //## FIX ME : FIXED PGWAIT = 7 for ctl_clk > 467 MHz
-  wr_fld_r_r ( DDR_PHY, DWC_DDRPHY_PUB, ZQCR, PGWAIT, 7);
+  if ((params_tCK_min * 2) <= 2000) {
+    wr_fld_r_r ( DDR_PHY, DWC_DDRPHY_PUB, ZQCR, PGWAIT, 7);
+  } else {
+    wr_fld_r_r ( DDR_PHY, DWC_DDRPHY_PUB, ZQCR, PGWAIT, 6);
+  }
+
+  wr_fld_r_r ( DDR_PHY, DWC_DDRPHY_PUB, ZQ0PR, ZQ0PR_ZQDIV, params_zqdiv);
+  wr_fld_r_r ( DDR_PHY, DWC_DDRPHY_PUB, ZQ1PR, ZQ1PR_ZQDIV, params_zqdiv);
+  wr_fld_r_r ( DDR_PHY, DWC_DDRPHY_PUB, ZQ2PR, ZQ2PR_ZQDIV, params_zqdiv);
+
 }
 
 inline static void config_DRAMinit_and_DATAtraining_reg (void)
@@ -370,11 +437,11 @@ inline static void config_DRAMinit_and_DATAtraining_reg (void)
     // set DDRMD [expr {$mem_type == "DDR4"} ? 0x4 : 0x3];         # for DDR4 = 0x4 and DDR3 = 0x3
     // /## DRAM Configuration register
     uint32_t var;
-    #if params_mem_type == DDR4
+    if (params_mem_type == DDR4) {
       wr_fld_r_r ( DDR_PHY, DWC_DDRPHY_PUB, DCR, DDRMD, 0x4);
-    #elif params_mem_type == DDR3
+    } else if (params_mem_type == DDR3) {
       wr_fld_r_r ( DDR_PHY, DWC_DDRPHY_PUB, DCR, DDRMD, 0x3);
-    #endif
+    }
 
     // 2T mode
     wr_fld_r_r ( DDR_PHY, DWC_DDRPHY_PUB, DCR, DDR2T, params_2T_mode);
@@ -384,7 +451,7 @@ inline static void config_DRAMinit_and_DATAtraining_reg (void)
     }
 
     // ## MODE register
-    #if params_mem_type == DDR4
+    if (params_mem_type == DDR4) {
       if(params_phy_dbi_en==1) {
           var = wr_fld_r_s (      DDR_PHY, DWC_DDRPHY_PUB, PGCR3, PGCR3_RDBI, params_read_dbi_en );
           wr_fld_s_r       ( var, DDR_PHY, DWC_DDRPHY_PUB, PGCR3, PGCR3_WDBI, params_write_dbi_en);
@@ -397,12 +464,12 @@ inline static void config_DRAMinit_and_DATAtraining_reg (void)
       wr_reg ( DDR_PHY, DWC_DDRPHY_PUB, MR4_DDR4, params_reg_ddrc_mr4 );
       wr_reg ( DDR_PHY, DWC_DDRPHY_PUB, MR5_DDR4, params_reg_ddrc_mr5 );
       wr_reg ( DDR_PHY, DWC_DDRPHY_PUB, MR6_DDR4, params_reg_ddrc_mr6 );
-    #elif params_mem_type == DDR3
+    } else if (params_mem_type == DDR3) {
       wr_reg ( DDR_PHY, DWC_DDRPHY_PUB, MR0, params_reg_ddrc_mr  );
       wr_reg ( DDR_PHY, DWC_DDRPHY_PUB, MR1, params_reg_ddrc_emr );
       wr_reg ( DDR_PHY, DWC_DDRPHY_PUB, MR2, params_reg_ddrc_emr2);
       wr_reg ( DDR_PHY, DWC_DDRPHY_PUB, MR3, params_reg_ddrc_emr3);
-    #endif
+    }
 
 
     // ## DRAM timing parameter register
@@ -418,19 +485,19 @@ inline static void config_DRAMinit_and_DATAtraining_reg (void)
 
 
     var = wr_fld_r_s (      DDR_PHY, DWC_DDRPHY_PUB, DTPR2, TXS,  params_tXS_tRFCc);
-    #if params_mem_type == DDR4
+    if (params_mem_type == DDR4) {
       wr_fld_s_r       ( var, DDR_PHY, DWC_DDRPHY_PUB, DTPR2, TCKE, params_tCKEc    );
-    #elif params_mem_type == DDR3
+    } else if (params_mem_type == DDR3) {
       wr_fld_s_r       ( var, DDR_PHY, DWC_DDRPHY_PUB, DTPR2, TCKE, params_tCKEc + 1);
-    #endif
+    }
 
     wr_fld_r_r ( DDR_PHY, DWC_DDRPHY_PUB, DTPR3, TDLLK, params_tDLLKc);
 
-    #if params_mem_type == DDR4
+    if (params_mem_type == DDR4) {
       var = wr_fld_r_s (      DDR_PHY, DWC_DDRPHY_PUB, DTPR4, TXP,  params_tXPc );
-    #elif params_mem_type == DDR3
+    } else if (params_mem_type == DDR3) {
       var = wr_fld_r_s (      DDR_PHY, DWC_DDRPHY_PUB, DTPR4, TXP,  params_tXPDLLc );
-    #endif
+    }
     wr_fld_s_r       ( var, DDR_PHY, DWC_DDRPHY_PUB, DTPR4, TRFC, params_tRFCc);
 
     var = wr_fld_r_s (      DDR_PHY, DWC_DDRPHY_PUB, DTPR5, TWTR, params_tWTRc);
@@ -497,11 +564,15 @@ inline static void config_DRAMinit_and_DATAtraining_reg (void)
 inline static void config_ddr34_memory_controller_reg(void)
 {
    //# Read the master register
-    uint32_t var;
-    #if params_mem_type == DDR4
-      var = wr_fld_r_s (      DDR_UMCTL2, UMCTL2_REGS, MSTR, DDR3,          0                   );
+    uint32_t var = rd_reg(DDR_UMCTL2, UMCTL2_REGS, MSTR);
+
+    if (params_mem_type == DDR4) {
+      var = wr_fld_s_s ( var, DDR_UMCTL2, UMCTL2_REGS, MSTR, DDR3,          0                   );
       var = wr_fld_s_s ( var, DDR_UMCTL2, UMCTL2_REGS, MSTR, DDR4,          1                   );
-    #endif
+    } else {
+      var = wr_fld_s_s ( var, DDR_UMCTL2, UMCTL2_REGS, MSTR, DDR3,          1                   );
+      var = wr_fld_s_s ( var, DDR_UMCTL2, UMCTL2_REGS, MSTR, DDR4,          0                   );
+    }
     // 2T mode
     var = wr_fld_s_s ( var, DDR_UMCTL2, UMCTL2_REGS, MSTR, EN_2T_TIMING_MODE, params_2T_mode  );
     var = wr_fld_s_s ( var, DDR_UMCTL2, UMCTL2_REGS, MSTR, ACTIVE_RANKS,  params_active_ranks );
@@ -525,7 +596,8 @@ inline static void config_ddr34_memory_controller_reg(void)
     } else {
       wr_fld_r_r ( DDR_UMCTL2, UMCTL2_REGS, INIT5, DEV_ZQINIT_X32, (CEIL_VAL((params_tZQinitc / 2.0) / 32) + 1));
     }
-    #if params_mem_type == DDR4
+
+    if (params_mem_type == DDR4) {
       wr_fld_r_r ( DDR_UMCTL2, UMCTL2_REGS, INIT6, MR5, params_reg_ddrc_mr5);
 
       // Updated MR6 value from 0xC99 to 0xC00 as Veloce DDR4 SM doesn't support VrefDQ training
@@ -544,25 +616,25 @@ inline static void config_ddr34_memory_controller_reg(void)
       if (params_phy_dbi_en == 1) {
           wr_fld_r_r ( DDR_UMCTL2, UMCTL2_REGS, DFIMISC, PHY_DBI_MODE, params_phy_dbi_en);
       }
-    #endif
+    }
 
-    #if params_mem_type == DDR4
+    if (params_mem_type == DDR4) {
       var = wr_fld_r_s (      DDR_UMCTL2, UMCTL2_REGS, ODTCFG, WR_ODT_HOLD,  5 + params_WR_PREAMBLE);
       var = wr_fld_s_s ( var, DDR_UMCTL2, UMCTL2_REGS, ODTCFG, WR_ODT_DELAY, params_tCAL           );
       var = wr_fld_s_s ( var, DDR_UMCTL2, UMCTL2_REGS, ODTCFG, RD_ODT_HOLD,  5 + params_RD_PREAMBLE);
       wr_fld_s_r       ( var, DDR_UMCTL2, UMCTL2_REGS, ODTCFG, RD_ODT_DELAY, params_CLc - params_CWLc - params_RD_PREAMBLE + params_WR_PREAMBLE + params_tCAL);
-    #elif params_mem_type == DDR3
+    } else if (params_mem_type == DDR3) {
       var = wr_fld_r_s (      DDR_UMCTL2, UMCTL2_REGS, ODTCFG, WR_ODT_HOLD,  6);
       var = wr_fld_s_s ( var, DDR_UMCTL2, UMCTL2_REGS, ODTCFG, WR_ODT_DELAY, 0);
       var = wr_fld_s_s ( var, DDR_UMCTL2, UMCTL2_REGS, ODTCFG, RD_ODT_HOLD,  6);
       wr_fld_s_r       ( var, DDR_UMCTL2, UMCTL2_REGS, ODTCFG, RD_ODT_DELAY, params_CLc - params_CWLc);
-    #endif
+    }
 
 
 //  ###### DDR3/4 DRAM Timing register ########################
     uint32_t val_rd2wr, val_wr2rd, val_tCCD, val_tRRD, wr2pre;
 
-    #if params_mem_type == DDR4
+    if (params_mem_type == DDR4) {
       val_rd2wr = params_RL + FLOOR_VAL(params_BL / 2.0) + 1 + params_WR_PREAMBLE - params_WL;
       if (params_write_crc == 1 && params_dm_en == 1) {
           val_wr2rd = params_CWLc + params_tPLc + FLOOR_VAL(params_BL / 2.0) + params_tWTRc_L_CRC_DM + params_write_preamble;
@@ -572,14 +644,16 @@ inline static void config_ddr34_memory_controller_reg(void)
 
       val_tCCD  = CEIL_VAL(params_tCCDc_L / 2.0);
       val_tRRD  = CEIL_VAL(params_tRRDc_L / 2.0);
-    #elif params_mem_type == DDR3
+    } else if (params_mem_type == DDR3) {
       val_rd2wr = params_RL + FLOOR_VAL(params_BL / 2.0) + 2 - params_WL;
       val_wr2rd = params_CWLc + FLOOR_VAL(params_BL / 2.0) + params_tWTRc;
+#if defined(params_tCCDc)
       val_tCCD  = CEIL_VAL(params_tCCDc / 2.0);
+#endif
       val_tRRD  = CEIL_VAL(params_tRRDc / 2.0);
-    #endif
+    }
 
-    #if params_mem_type == DDR4
+    if (params_mem_type == DDR4) {
       if (params_write_preamble == 1) {
           wr2pre = FLOOR_VAL((params_WL + FLOOR_VAL(params_BL / 2.0) + params_tWRc + 2) / 2.0);
       } else {
@@ -589,9 +663,9 @@ inline static void config_ddr34_memory_controller_reg(void)
               wr2pre = FLOOR_VAL((params_WL + FLOOR_VAL(params_BL / 2.0) + params_tWRc) / 2.0);
           }
       }
-    #elif params_mem_type == DDR3
+    } else if (params_mem_type == DDR3) {
       wr2pre = FLOOR_VAL((params_WL + FLOOR_VAL(params_BL / 2.0) + params_tWRc) / 2.0);
-    #endif
+    }
     // 2T mode
     wr2pre = wr2pre + params_2T_mode;
     var = wr_fld_r_s (      DDR_UMCTL2, UMCTL2_REGS, DRAMTMG0, WR2PRE,    wr2pre              );
@@ -603,32 +677,34 @@ inline static void config_ddr34_memory_controller_reg(void)
     wr_fld_s_r       ( var, DDR_UMCTL2, UMCTL2_REGS, DRAMTMG0, T_RAS_MAX, FLOOR_VAL((params_tRASc_max -1) / (2.0*1024)));
 
     uint32_t val_txp;
-    #if params_mem_type == DDR4
+    if (params_mem_type == DDR4) {
       if (params_ca_parity_en == 0) {
          val_txp  = CEIL_VAL(params_tXPc / 2.0);
       } else {
          val_txp  = CEIL_VAL((params_tXPc+params_tPLc) / 2.0);
       }
-    #elif params_mem_type == DDR3
+    } else if (params_mem_type == DDR3) {
       val_txp  = CEIL_VAL(params_tXPc / 2.0);
-    #endif
+    }
     var = wr_fld_r_s (      DDR_UMCTL2, UMCTL2_REGS, DRAMTMG1, T_RC,   CEIL_VAL(params_tRCc / 2.0) );
     var = wr_fld_s_s ( var, DDR_UMCTL2, UMCTL2_REGS, DRAMTMG1, T_XP,   val_txp                     );
     // 2T mode
     wr_fld_s_r       ( var, DDR_UMCTL2, UMCTL2_REGS, DRAMTMG1, RD2PRE, (FLOOR_VAL((params_AL + params_tRTPc) / 2.0) + params_2T_mode));
 
     var = wr_fld_r_s (      DDR_UMCTL2, UMCTL2_REGS, DRAMTMG2, WR2RD,         CEIL_VAL(val_wr2rd / 2.0));
-    var = wr_fld_s_s ( var, DDR_UMCTL2, UMCTL2_REGS, DRAMTMG2, WRITE_LATENCY, CEIL_VAL(params_WL / 2.0));
-    var = wr_fld_s_s ( var, DDR_UMCTL2, UMCTL2_REGS, DRAMTMG2, READ_LATENCY,  CEIL_VAL(params_RL / 2.0));
+    if (params_mem_type == DDR4) {
+      var = wr_fld_s_s ( var, DDR_UMCTL2, UMCTL2_REGS, DRAMTMG2, WRITE_LATENCY, CEIL_VAL(params_WL / 2.0));
+      var = wr_fld_s_s ( var, DDR_UMCTL2, UMCTL2_REGS, DRAMTMG2, READ_LATENCY,  CEIL_VAL(params_RL / 2.0));
+    }
     wr_fld_s_r       ( var, DDR_UMCTL2, UMCTL2_REGS, DRAMTMG2, RD2WR,         CEIL_VAL(val_rd2wr / 2.0));
 
-    #if params_mem_type == DDR4
+    if (params_mem_type == DDR4) {
       var = wr_fld_r_s (      DDR_UMCTL2, UMCTL2_REGS, DRAMTMG3, T_MRD, CEIL_VAL((params_tMRDc + params_tCAL) / 2.0));
       wr_fld_s_r       ( var, DDR_UMCTL2, UMCTL2_REGS, DRAMTMG3, T_MOD, CEIL_VAL((params_tWR_MPRc + params_tCAL) / 2.0));
-    #elif params_mem_type == DDR3
+    } else if (params_mem_type == DDR3) {
       var = wr_fld_r_s (      DDR_UMCTL2, UMCTL2_REGS, DRAMTMG3, T_MRD, CEIL_VAL((params_tMRDc) / 2.0));
       wr_fld_s_r       ( var, DDR_UMCTL2, UMCTL2_REGS, DRAMTMG3, T_MOD, CEIL_VAL((params_tWR_MPRc) / 2.0));
-    #endif
+    }
     var = wr_fld_r_s (      DDR_UMCTL2, UMCTL2_REGS, DRAMTMG4, T_RCD, CEIL_VAL((params_tRCDc - params_AL) / 2.0));
     var = wr_fld_s_s ( var, DDR_UMCTL2, UMCTL2_REGS, DRAMTMG4, T_RP,  FLOOR_VAL((FLOOR_VAL(params_tRPc / 2.0)) + 1));
     var = wr_fld_s_s ( var, DDR_UMCTL2, UMCTL2_REGS, DRAMTMG4, T_CCD, val_tCCD                          );
@@ -639,14 +715,14 @@ inline static void config_ddr34_memory_controller_reg(void)
     var = wr_fld_s_s ( var, DDR_UMCTL2, UMCTL2_REGS, DRAMTMG5, T_CKESR, CEIL_VAL((params_tCKEc + 1) / 2.0));
     wr_fld_s_r       ( var, DDR_UMCTL2, UMCTL2_REGS, DRAMTMG5, T_CKE,   CEIL_VAL(params_tCKEc / 2.0));
 
-    #if params_mem_type == DDR4
+    if (params_mem_type == DDR4) {
       var = wr_fld_r_s (      DDR_UMCTL2, UMCTL2_REGS, DRAMTMG8, T_XS_FAST_X32,  CEIL_VAL(params_tXS_tRFC4c / (2.0 * 32)) + 1);
       var = wr_fld_s_s ( var, DDR_UMCTL2, UMCTL2_REGS, DRAMTMG8, T_XS_ABORT_X32, CEIL_VAL(params_tXS_tRFC4c / (2.0 * 32)));
-    #endif
+    }
     var = wr_fld_s_s ( var, DDR_UMCTL2, UMCTL2_REGS, DRAMTMG8, T_XS_DLL_X32,   CEIL_VAL(params_tDLLKc / (2.0 * 32))    );
     wr_fld_s_r       ( var, DDR_UMCTL2, UMCTL2_REGS, DRAMTMG8, T_XS_X32,       CEIL_VAL(params_tXS_tRFCc / (2.0 * 32)) );
 
-    #if params_mem_type == DDR4
+    if (params_mem_type == DDR4) {
       uint32_t wr2rd_s;
       if (params_write_crc == 1 && params_dm_en == 1) {
           wr2rd_s  = CEIL_VAL((params_CWLc + params_tPLc + FLOOR_VAL(params_BL / 2.0) + params_tWTRc_S_CRC_DM + params_write_preamble) / 2.0);
@@ -662,7 +738,7 @@ inline static void config_ddr34_memory_controller_reg(void)
       if (params_pda_en) {
           wr_fld_r_r ( DDR_UMCTL2, UMCTL2_REGS, DRAMTMG12, T_MRD_PDA, CEIL_VAL(params_tMRD_PDAc / 2.0));
       }
-    #endif
+    }
 
     // ## Set DFI Timings register for AXI write/read operation
     // var = wr_fld_r_s (      DDR_UMCTL2, UMCTL2_REGS, DFITMG0, DFI_TPHY_WRLAT,  FLOOR_VAL((params_WL + params_tCAL - 2) / 2.0));
@@ -681,22 +757,22 @@ inline static void config_ddr34_memory_controller_reg(void)
     // ## Set DFI Timings register for AXI write/read operation
     var = wr_fld_r_s (      DDR_UMCTL2, UMCTL2_REGS, DFITMG0, DFI_WRDATA_USE_DFI_PHY_CLK,  1);
     var = wr_fld_s_s ( var, DDR_UMCTL2, UMCTL2_REGS, DFITMG0, DFI_RDDATA_USE_DFI_PHY_CLK,  1);
-    #if params_mem_type == DDR4
+    if (params_mem_type == DDR4) {
       var = wr_fld_s_s ( var, DDR_UMCTL2, UMCTL2_REGS, DFITMG0, DFI_TPHY_WRLAT,  (params_WL + params_tCAL - 2));
       var = wr_fld_s_s ( var, DDR_UMCTL2, UMCTL2_REGS, DFITMG0, DFI_T_RDDATA_EN, (params_RL + params_tCAL - 4));
-    #elif params_mem_type == DDR3
+    } else if (params_mem_type == DDR3) {
       var = wr_fld_s_s ( var, DDR_UMCTL2, UMCTL2_REGS, DFITMG0, DFI_TPHY_WRLAT,  (params_WL - 2));
       var = wr_fld_s_s ( var, DDR_UMCTL2, UMCTL2_REGS, DFITMG0, DFI_T_RDDATA_EN, (params_RL - 4));
-    #endif
+    }
 
     var = wr_fld_s_s ( var, DDR_UMCTL2, UMCTL2_REGS, DFITMG0, DFI_TPHY_WRDATA, 0x2                            );
     wr_fld_s_r       ( var, DDR_UMCTL2, UMCTL2_REGS, DFITMG0, DFI_T_CTRL_DELAY, 0x3                           );
 
     var = wr_fld_r_s (      DDR_UMCTL2, UMCTL2_REGS, DFITMG1, DFI_T_DRAM_CLK_ENABLE,  0x1        );
     var = wr_fld_s_s ( var, DDR_UMCTL2, UMCTL2_REGS, DFITMG1, DFI_T_DRAM_CLK_DISABLE, 0x2        );
-    #if params_mem_type == DDR4
+    if (params_mem_type == DDR4) {
       var = wr_fld_s_s ( var, DDR_UMCTL2, UMCTL2_REGS, DFITMG1, DFI_T_CMD_LAT,          params_tCAL);
-    #endif
+    }
     wr_fld_s_r       ( var, DDR_UMCTL2, UMCTL2_REGS, DFITMG1, DFI_T_WRDATA_DELAY,     0x4        );
 
     wr_fld_r_r ( DDR_UMCTL2, UMCTL2_REGS, DFIUPD0, DIS_AUTO_CTRLUPD_SRX, 1);
@@ -716,11 +792,11 @@ inline static void config_ddr34_memory_controller_reg(void)
     var = wr_fld_r_s (      DDR_UMCTL2, UMCTL2_REGS, RANKCTL, DIFF_RANK_RD_GAP, 2);
     wr_fld_s_r       ( var, DDR_UMCTL2, UMCTL2_REGS, RANKCTL, DIFF_RANK_WR_GAP, 2);
 
-    #if params_mem_type == DDR4
+    if (params_mem_type == DDR4) {
       var = wr_fld_r_s (      DDR_UMCTL2, UMCTL2_REGS, CRCPARCTL1, CRC_INC_DM,    params_write_crc   );
       var = wr_fld_s_s ( var, DDR_UMCTL2, UMCTL2_REGS, CRCPARCTL1, CRC_ENABLE,    params_write_crc   );
       wr_fld_s_r       ( var, DDR_UMCTL2, UMCTL2_REGS, CRCPARCTL1, PARITY_ENABLE, params_ca_parity_en);
-    #endif
+    }
 
 //    ## Address mapping
 // columns
@@ -807,7 +883,19 @@ static void ecc_enable_scrubbing(void)
 #define DDR_BASE 0x700000000
 void ddr_setup(void)
 {
-	int res = DDR_initialization();
+	int res;
+	if (params_ecc_mode == 0) {
+		printascii(DDR_TYPE " initializing, ECC off");
+	} else {
+		printascii(DDR_TYPE " initializing, ECC mode=");
+		printch('0' + params_ecc_mode);
+	}
+	printascii(", clk_div=");
+	printhex2(params_clk_div);
+	printascii(params_2T_mode ? ", 2T=on" : ", 2T=off");
+	printascii(" init_by_pub=" mkstr(init_by_pub));
+	printch('\n');
+	res = DDR_initialization();
 	if (res != 0) {
 		u32 i, val;
 		volatile u32 *ptr;
@@ -835,18 +923,9 @@ void ddr_setup(void)
 			//printch(';');
 			*ptr = 0xBED0CAFE;
 		}
-		if (params_ecc_mode == 0) {
-			printascii("DDR up, ECC off");
-		} else {
-			printascii("DDR up, ECC mode=");
-			printch('0' + params_ecc_mode);
-		}
-		printascii(", clk_div=");
-		printhex2(params_clk_div);
-		printascii(params_2T_mode ? ", 2T=on" : ", 2T=off");
-		printch('\n');
+		printascii(DDR_TYPE " up\n");
 	} else {
-		printascii("DDR failure.\n");
+		printascii(DDR_TYPE " failure.\n");
 		while(1)
 			;
 	}
@@ -855,7 +934,7 @@ void ddr_setup(void)
 static int print_ddr_stat(cmd_tbl_t *cmdtp, int flag, int argc,
 			  char *const argv[])
 {
-	printf("DDR status:\n");
+	printf(DDR_TYPE " status:\n");
 	wr_reg(DDR_PHY, DWC_DDRPHY_PUB, RANKIDR, 0);
 	/* DX0LCDLR0 */
 	printf("%s: 0x%08x\n", "DX0LCDLR0", rd_reg(DDR_PHY, DWC_DDRPHY_PUB, DX0LCDLR0));
@@ -928,7 +1007,7 @@ static int print_ddr_stat(cmd_tbl_t *cmdtp, int flag, int argc,
 static int print_ddr_ecc(cmd_tbl_t *cmdtp, int flag, int argc,
 			  char *const argv[])
 {
-	printf("DDR ECC status:\n");
+	printf(DDR_TYPE " ECC status:\n");
 	printf("%s: 0x%08x\n", "ECCSTAT",   rd_reg(DDR_UMCTL2, UMCTL2_REGS, ECCSTAT));
 	printf("%s: 0x%08x\n", "ECCERRCNT", rd_reg(DDR_UMCTL2, UMCTL2_REGS, ECCERRCNT));
 	return CMD_RET_SUCCESS;
