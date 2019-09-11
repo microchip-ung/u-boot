@@ -37,15 +37,19 @@
 #elif _MODELNAME == _DDR4_VAL_BOARD
 #include "ddr4_val_board_config.h"
 #define init_by_pub 1
-#define params_zqdiv 0x2b	/* 40 ohms drive, 120 ohm ODT */
+#define params_zqdiv		0x2b	/* 40 ohms drive, 120 ohm ODT */
+#define params_asym_drv_pd	0xf	/* 30 ohms */
+#define params_asym_drv_pu	0xb	/* 40 ohms */
 #elif _MODELNAME == _DDR4_REF_BOARD
 #include "ddr4_ref_board_config.h"
 #define init_by_pub 1
-#define params_zqdiv 0x2b	/* 40 ohms drive, 120 ohm ODT */
+#define params_zqdiv		0x2b	/* 40 ohms drive, 120 ohm ODT */
+#define params_asym_drv_pd	0xf	/* 30 ohms */
+#define params_asym_drv_pu	0xb	/* 40 ohms */
 #elif _MODELNAME == _DDR3_PCB135_BOARD
 #include "ddr3_pcb135_board_config.h"
 #define init_by_pub 1
-#define params_zqdiv 0x2d	/* 40 ohms drive, 60 ohms ODT */
+#define params_zqdiv		0x2d	/* 40 ohms drive, 60 ohms ODT */
 #endif
 
 #ifndef data_training

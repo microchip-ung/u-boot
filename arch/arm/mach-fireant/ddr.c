@@ -430,6 +430,16 @@ inline static void config_PHY_initialization_reg(void)
   wr_fld_r_r ( DDR_PHY, DWC_DDRPHY_PUB, ZQ1PR, ZQ1PR_ZQDIV, params_zqdiv);
   wr_fld_r_r ( DDR_PHY, DWC_DDRPHY_PUB, ZQ2PR, ZQ2PR_ZQDIV, params_zqdiv);
 
+#if defined(params_asym_drv_pd) && defined(params_asym_drv_pu)
+  /* Set up asymmetric drive (DDR4) */
+  var = wr_fld_r_s (      DDR_PHY, DWC_DDRPHY_PUB, ZQ0PR, ZQ0PR_ZPROG_ASYM_DRV_PU, params_asym_drv_pu);
+  wr_fld_s_r       ( var, DDR_PHY, DWC_DDRPHY_PUB, ZQ0PR, ZQ0PR_ZPROG_ASYM_DRV_PD, params_asym_drv_pd);
+  var = wr_fld_r_s (      DDR_PHY, DWC_DDRPHY_PUB, ZQ1PR, ZQ1PR_ZPROG_ASYM_DRV_PU, params_asym_drv_pu);
+  wr_fld_s_r       ( var, DDR_PHY, DWC_DDRPHY_PUB, ZQ1PR, ZQ1PR_ZPROG_ASYM_DRV_PD, params_asym_drv_pd);
+  var = wr_fld_r_s (      DDR_PHY, DWC_DDRPHY_PUB, ZQ2PR, ZQ2PR_ZPROG_ASYM_DRV_PU, params_asym_drv_pu);
+  wr_fld_s_r       ( var, DDR_PHY, DWC_DDRPHY_PUB, ZQ2PR, ZQ2PR_ZPROG_ASYM_DRV_PD, params_asym_drv_pd);
+  wr_fld_r_r       (      DDR_PHY, DWC_DDRPHY_PUB, ZQCR,  ASYM_DRV_EN, 1);
+#endif
 }
 
 inline static void config_DRAMinit_and_DATAtraining_reg (void)
