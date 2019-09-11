@@ -9,9 +9,10 @@
 #define params_tRCc 40
 #define params_reg_ddrc_emr 0x4 // {A9, A6, A2} = 001, RZQ/4
 #define params_tWLDQSENc 25
+#define params_2T_mode 1
 
 #if (_SIM_SPEEDUP)
-// Simulation specific values
+  // Simulation specific values
   #define params_pre_cke_x1024 30
   #define params_post_cke_x1024 2
   #define params_dram_rstn_x1024 12
@@ -22,16 +23,16 @@
   #define params_tplllock 110
   #define params_tpllrst 57
 #else
-// Validation specific values
-  #define params_pre_cke_x1024 610
-  #define params_post_cke_x1024 328
-  #define params_dram_rstn_x1024 244
-  #define params_tdinit0 610
-  #define params_tdinit2 244
-  #define params_tpllgs 2500
-  #define params_tpllpd 625
-  #define params_tplllock 62500
-  #define params_tpllrst 5625
+  // Validation specific values
+  #define params_pre_cke_x1024 204
+  #define params_post_cke_x1024 2
+  #define params_dram_rstn_x1024 82
+  #define params_tdinit0 0x65B9B
+  #define params_tdinit2 0x28917
+  #define params_tpllgs 1700
+  #define params_tpllpd 420
+  #define params_tplllock 12500
+  #define params_tpllrst 4170
 #endif
 
 #define params_tRAS_max 70200000

@@ -41,24 +41,28 @@ inline static void config_ddr34_memory_controller_reg(void);
 #define CPU_CLK_NS 1
 //#define READ_STATUS_REGISTERS
 
-static inline void my_wait(const uint32_t t_nsec, const uint16_t msg)
-{
-    // barriers contribute 180ns
-    // each nop is 2 cycles
-    int32_t loops =  (((int32_t)t_nsec-180)/CPU_CLK_NS)/2;
-    barrier();
-    my_print(WAIT_START,msg);
-    do {
-      asm volatile("nop");
-      loops--;
-    } while (loops > 0);
-    barrier();
-    my_print(WAIT_FINISH,msg);
-}
+#define DW_APB_LOAD_VAL		(VTSS_TO_TIMERS + (0*4))
+#define DW_APB_CURR_VAL		(VTSS_TO_TIMERS + (1*4))
+#define DW_APB_CTRL		(VTSS_TO_TIMERS + (2*4))
+#define DW_APB_EOI		(VTSS_TO_TIMERS + (3*4))
+#define DW_APB_INTSTAT		(VTSS_TO_TIMERS + (4*4))
 
-inline uint32_t wr_field(uint32_t reg_val, uint32_t fld_mask, uint32_t shifted_val) {
-    reg_val &= ~fld_mask;
-    return reg_val | shifted_val;
+static inline void my_wait(u32 t_nsec, const uint16_t msg)
+{
+#if defined(DEBUG)
+	my_print(WAIT_START, msg);
+#endif
+	/* init timer */
+	t_nsec *= 20;
+	writel(t_nsec, DW_APB_LOAD_VAL);
+	writel(0xffffffff, DW_APB_CURR_VAL);
+	setbits_le32(DW_APB_CTRL, 0x3);
+	while (readl(DW_APB_INTSTAT) == 0)
+		;
+	clrbits_le32(DW_APB_CTRL, 0x3);
+#if defined(DEBUG)
+	my_print(WAIT_FINISH, msg);
+#endif
 }
 
 uint8_t DDR_initialization(void) {
@@ -71,12 +75,6 @@ uint8_t DDR_initialization(void) {
   if (_DDR_DUMMY) {
     return 1;
   } else {
-    // Set DDR clock frequency
-    //if(params_dfi_clk_period == 2.0) {
-        wr_fld_r_r (CLKGEN, LCPLL1, LCPLL1_DDR_CLK_CFG, DDR_CLK_DIV, params_clk_div);
-        my_wait(1000,0xFF);
-    //}
-
     // After power-up:
     // 1. Assert the resets (presetn, core_ddrc_rstn, aresetn_n)
     // 2. Start the clocks (pclk, core_ddrc_core_clk, aclk_n)
@@ -905,6 +903,9 @@ void ddr_setup(void)
 	printascii(params_2T_mode ? ", 2T=on" : ", 2T=off");
 	printascii(" init_by_pub=" mkstr(init_by_pub));
 	printch('\n');
+	// Set DDR clock frequency
+	wr_fld_r_r (CLKGEN, LCPLL1, LCPLL1_DDR_CLK_CFG, DDR_CLK_DIV, params_clk_div);
+	my_wait(1000,0xFF);
 	res = DDR_initialization();
 	if (res != 0) {
 		u32 i, val;
