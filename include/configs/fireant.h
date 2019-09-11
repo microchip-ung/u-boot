@@ -94,7 +94,7 @@
 	"rootargs=root=/dev/mtdblock4 rw rootfstype=squashfs\0"		\
 	"bootargs_extra=earlycon=ns16550a,mmio32,0x600100000 uio_pdrv_genirq.of_id=generic-uio loglevel=9\0" \
 	"setup=setenv bootargs console=${console} ${mtdparts} ${rootargs} ${bootargs_extra}\0" \
-	"spi_image_off=0x300180000\0"					\
+	"spi_image_off=0x000180000\0"					\
 	"spi_image_len=0x000800000\0"					\
 	"spiboot=run setup; sf probe; mtdparts; bootm ${spi_image_off}#${pcb}\0" \
 	"ubupdate=sf probe; sf update ${loadaddr} 0 0x100000\0"		\
