@@ -47,19 +47,24 @@ inline static void config_ddr34_memory_controller_reg(void);
 #define DW_APB_EOI		(VTSS_TO_TIMERS + (3*4))
 #define DW_APB_INTSTAT		(VTSS_TO_TIMERS + (4*4))
 
+#define CLOC_SPEED	(250 * 1000000) /* 250Mhz */
+#define NS_PER_TICK	(1000000000/CLOC_SPEED) /* ns = (10 ** 9), ns/tick = 4 */
+#define usec2ns(x)	(x * 1000)
+
 static inline void my_wait(u32 t_nsec, const uint16_t msg)
 {
 #if defined(DEBUG)
 	my_print(WAIT_START, msg);
 #endif
 	/* init timer */
-	t_nsec *= 20;
+	t_nsec /= NS_PER_TICK;
 	writel(t_nsec, DW_APB_LOAD_VAL);
 	writel(0xffffffff, DW_APB_CURR_VAL);
 	setbits_le32(DW_APB_CTRL, 0x3);
 	while (readl(DW_APB_INTSTAT) == 0)
 		;
 	clrbits_le32(DW_APB_CTRL, 0x3);
+	(void) readl(DW_APB_EOI);
 #if defined(DEBUG)
 	my_print(WAIT_FINISH, msg);
 #endif
@@ -255,7 +260,7 @@ inline static uint8_t PHY_initialization(void) {
 }
 
 inline static uint8_t DRAM_initialization_by_pub(void) {
-    uint8_t timeout = 20;
+    uint8_t timeout = 200;
     //# write PHY initialization register for SDRAM initialization
     wr_reg ( DDR_PHY, DWC_DDRPHY_PUB, PIR, 0x00000181);
 
@@ -267,7 +272,7 @@ inline static uint8_t DRAM_initialization_by_pub(void) {
             my_print(TIMEOUT,2);
             return 0;
         }
-        my_wait(500,0xB4);
+        my_wait(usec2ns(5),0xB4);
     }
     return 1;
 }
@@ -285,7 +290,7 @@ inline uint8_t DRAM_initialization_by_memctrl(void) {
       if (timeout == 0) {
         my_print(TIMEOUT,3);
       }
-      my_wait(1000,0xB5);
+      my_wait(usec2ns(5),0xB5);
     }
     return rd_fld_r(DDR_PHY, DWC_DDRPHY_PUB, PGSR0, DIDONE);
 }
@@ -905,7 +910,7 @@ void ddr_setup(void)
 	printch('\n');
 	// Set DDR clock frequency
 	wr_fld_r_r (CLKGEN, LCPLL1, LCPLL1_DDR_CLK_CFG, DDR_CLK_DIV, params_clk_div);
-	my_wait(1000,0xFF);
+	my_wait(usec2ns(10),0xFF);
 	res = DDR_initialization();
 	if (res != 0) {
 		u32 i, val;
