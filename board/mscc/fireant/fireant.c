@@ -61,7 +61,6 @@ void reset_cpu(ulong ignore)
 
 int board_phy_config(struct phy_device *phydev)
 {
-	gd->board_type = BOARD_TYPE_PCB134; /* XXX */
 	if (gd->board_type == BOARD_TYPE_PCB134 ||
 	    gd->board_type == BOARD_TYPE_PCB135) {
 		debug("board_phy_config: phy_write(SGMII/CAT5)\n");
@@ -212,9 +211,25 @@ void external_cs_manage(struct udevice *dev, bool nen)
 }
 #endif
 
+static void do_board_detect(void)
+{
+	debug("ptr %p, val 0x%08lx\n",
+	      &gd->board_type, gd->board_type);
+#if defined (CONFIG_DDR_FIREANT_PCB125)
+	gd->board_type = BOARD_TYPE_PCB125;
+#elif defined (CONFIG_DDR_FIREANT_PCB134)
+	gd->board_type = BOARD_TYPE_PCB134;
+#elif defined (CONFIG_DDR_FIREANT_PCB135)
+	gd->board_type = BOARD_TYPE_PCB135;
+#else
+#error Unknown board type
+#endif
+}
+
 int board_init(void)
 {
 	debug("Board init\n");
+	do_board_detect();
 
 	/* CS0 alone on boot master region 0 - SPI NOR flash */
 	writel((u16) ~BIT(0), MSCC_DEVCPU_GCB_SPI_MASTER_SS0_MASK);
@@ -227,46 +242,6 @@ int board_init(void)
 
 	return 0;
 }
-
-#if defined(CONFIG_MULTI_DTB_FIT)
-int board_fit_config_name_match(const char *name)
-{
-	if (gd->board_type == BOARD_TYPE_PCB125 &&
-	    strcmp(name, "fireant_pcb125") == 0)
-		return 0;
-
-	if (gd->board_type == BOARD_TYPE_PCB134 &&
-	    strcmp(name, "fireant_pcb134") == 0)
-		return 0;
-
-	if (gd->board_type == BOARD_TYPE_PCB135 &&
-	    strcmp(name, "fireant_pcb135") == 0)
-		return 0;
-
-	return -1;
-}
-#endif
-
-#if defined(CONFIG_DTB_RESELECT)
-static void do_board_detect(void)
-{
-#if defined (CONFIG_DDR_FIREANT_PCB125)
-	gd->board_type = BOARD_TYPE_PCB125;
-#elif defined (CONFIG_DDR_FIREANT_PCB134)
-	gd->board_type = BOARD_TYPE_PCB134;
-#elif defined (CONFIG_DDR_FIREANT_PCB135)
-	gd->board_type = BOARD_TYPE_PCB135;
-#endif
-}
-
-int embedded_dtb_select(void)
-{
-	do_board_detect();
-	fdtdec_setup();
-
-	return 0;
-}
-#endif
 
 #define EARLY_CACHE
 #if defined(EARLY_CACHE)
