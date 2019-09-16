@@ -23,7 +23,10 @@
 
 #include <dt-bindings/mscc/fireant_data.h>
 
+#if defined(CONFIG_DDR_FIREANT_PCB134)
+/* Gross hack to enable Cupper SFPs */
 #include "mscc_fa_regs_devcpu_gcb.h"
+#endif
 
 #define FIREANT_MIIM_BUS_COUNT 4
 
@@ -327,6 +330,7 @@ static void fireant_switch_config(struct fireant_private *priv)
 	/* Init (all) CMUs */
 	fireant_serdes_cmu_init();
 
+#if defined(CONFIG_DDR_FIREANT_PCB134)
 	/* SGPIO HACK */
 	writel(0x00060051, MSCC_DEVCPU_GCB_SIO_CFG(2));
 	writel(0x00001410, MSCC_DEVCPU_GCB_SIO_CLOCK(2));
@@ -337,6 +341,7 @@ static void fireant_switch_config(struct fireant_private *priv)
 	writel(0xffffffff, MSCC_DEVCPU_GCB_SIO_INTR_POL(2, 3));
 	for (i = 12; i < 32; i++)
 		writel(0x00049000, MSCC_DEVCPU_GCB_SIO_PORT_CFG(2, i));
+#endif
 
 	/* BCAST/CPU pgid */
 	writel(0xffffffff, ANA_AC_PGID_CFG(priv->regs[ANA_AC], PGID_BROADCAST));

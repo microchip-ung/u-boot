@@ -83,8 +83,10 @@
 #define FIREANT_PCB "pcb125"
 #elif defined (CONFIG_DDR_FIREANT_PCB134)
 #define FIREANT_PCB "pcb134"
+#elif defined (CONFIG_DDR_FIREANT_PCB135)
+#define FIREANT_PCB "pcb135"
 #else
-#define FIREANT_PCB "pcbxxx"
+#error Unknown board type
 #endif
 
 #define CONFIG_EXTRA_ENV_SETTINGS					\
