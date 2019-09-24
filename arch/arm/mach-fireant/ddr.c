@@ -190,7 +190,23 @@ uint8_t DDR_initialization(void) {
 
           wr_fld_r_r ( DDR_UMCTL2, UMCTL2_REGS, RFSHCTL3, DIS_AUTO_REFRESH,     1);
           wr_fld_r_r ( DDR_UMCTL2, UMCTL2_REGS, PWRCTL,   POWERDOWN_EN,         0);
-          wr_fld_r_r ( DDR_UMCTL2, UMCTL2_REGS, DFIMISC,  DFI_INIT_COMPLETE_EN, 0);
+
+          var = wr_fld_r_s (      DDR_UMCTL2, UMCTL2_REGS, SWCTL,   SW_DONE,              0  );
+          wr_reg           (      DDR_UMCTL2, UMCTL2_REGS, SWCTL,                         var);
+          wr_fld_r_r       (      DDR_UMCTL2, UMCTL2_REGS, DFIMISC, DFI_INIT_COMPLETE_EN, 0  );
+          wr_fld_s_r       ( var, DDR_UMCTL2, UMCTL2_REGS, SWCTL,   SW_DONE,              1  );
+
+          // wait for SWSTAT.sw_done_ack to become '1'
+          uint32_t timeout = 10;
+          while (rd_fld_r(DDR_UMCTL2, UMCTL2_REGS, SWSTAT, SW_DONE_ACK)==0 && timeout > 0) {
+              timeout -= 1;
+              if (timeout == 0) {
+                   my_print(TIMEOUT,8);
+                   return 0;
+              }
+              my_wait(100,0xB0);
+          }
+
           if (params_mem_type == DDR4) {
             if (DATA_training() != 0x80006fff) {
                 //Failure, write sth to gpr to monitor in simulation
@@ -213,11 +229,49 @@ uint8_t DDR_initialization(void) {
 
           wr_fld_r_r ( DDR_UMCTL2, UMCTL2_REGS, RFSHCTL3, DIS_AUTO_REFRESH,     0);
           wr_fld_r_r ( DDR_UMCTL2, UMCTL2_REGS, PWRCTL,   POWERDOWN_EN,         0);
-          wr_fld_r_r ( DDR_UMCTL2, UMCTL2_REGS, DFIMISC,  DFI_INIT_COMPLETE_EN, 1);
+
+          var = wr_fld_r_s (      DDR_UMCTL2, UMCTL2_REGS, SWCTL,   SW_DONE,              0  );
+          wr_reg           (      DDR_UMCTL2, UMCTL2_REGS, SWCTL,                         var);
+          wr_fld_r_r       (      DDR_UMCTL2, UMCTL2_REGS, DFIMISC, DFI_INIT_COMPLETE_EN, 1  );
+          wr_fld_s_r       ( var, DDR_UMCTL2, UMCTL2_REGS, SWCTL,   SW_DONE,              1  );
+
+          // wait for SWSTAT.sw_done_ack to become '1'
+          timeout = 10;
+          while (rd_fld_r(DDR_UMCTL2, UMCTL2_REGS, SWSTAT, SW_DONE_ACK)==0 && timeout > 0) {
+              timeout -= 1;
+              if (timeout == 0) {
+                   my_print(TIMEOUT,9);
+                   return 0;
+              }
+              my_wait(100,0xB0);
+          }
       }
     } else {
       wr_fld_r_r ( DDR_UMCTL2, UMCTL2_REGS, RFSHCTL3, DIS_AUTO_REFRESH,     1);
     }
+
+    // Reenabling uMCTL2 initiated update request after executing DDR initization
+    // Reference: DDR4 MultiPHY PUB databook (3.11a) PIR.INIT description (pg no. 114)
+    var = wr_fld_r_s (      DDR_UMCTL2, UMCTL2_REGS, SWCTL,   SW_DONE,              0  );
+    wr_reg           (      DDR_UMCTL2, UMCTL2_REGS, SWCTL,                         var);
+    wr_fld_r_r       (      DDR_UMCTL2, UMCTL2_REGS, DFIUPD0, DIS_AUTO_CTRLUPD,     0  );
+    wr_fld_s_r       ( var, DDR_UMCTL2, UMCTL2_REGS, SWCTL,   SW_DONE,              1  );
+
+    // wait for SWSTAT.sw_done_ack to become '1'
+    timeout = 10;
+    while (rd_fld_r(DDR_UMCTL2, UMCTL2_REGS, SWSTAT, SW_DONE_ACK)==0 && timeout > 0) {
+        timeout -= 1;
+        if (timeout == 0) {
+             my_print(TIMEOUT,10);
+             return 0;
+        }
+        my_wait(100,0xB0);
+    }
+
+    // Reenabling PHY update Request after executing DDR initization
+    // Reference: DDR4 MultiPHY PUB databook (3.11a) PIR.INIT description (pg no. 114)
+    wr_fld_r_r ( DDR_PHY, DWC_DDRPHY_PUB, DSGCR, PUREN, 1);
+
 
     // Enable AXI port
     wr_fld_r_r ( DDR_UMCTL2, UMCTL2_MP, PCTRL_0, PORT_EN, 1);
@@ -531,6 +585,8 @@ inline static void config_DRAMinit_and_DATAtraining_reg (void)
 
     // ## DDR system general configuration register
     var = wr_fld_r_s (      DDR_PHY, DWC_DDRPHY_PUB, DSGCR, CUAEN,   0x1);
+    // Disabling PHY initiated update request during DDR initialization
+    var = wr_fld_s_s ( var, DDR_PHY, DWC_DDRPHY_PUB, DSGCR, PUREN,   0x0);
     wr_fld_s_r       ( var, DDR_PHY, DWC_DDRPHY_PUB, DSGCR, SDRMODE, 0x0);
 
     var = wr_fld_r_s (       DDR_PHY, DWC_DDRPHY_PUB, DTCR0, DTRPTN, 15);
@@ -592,8 +648,11 @@ inline static void config_ddr34_memory_controller_reg(void)
     wr_fld_s_r       ( var, DDR_UMCTL2, UMCTL2_REGS, MSTR, DEVICE_CONFIG, params_device_config);
 
     // ###### DDR3/4 INIT register ########################
-    var = wr_fld_r_s (      DDR_UMCTL2, UMCTL2_REGS, INIT0, PRE_CKE_X1024,  params_pre_cke_x1024);
-    wr_fld_s_r       ( var, DDR_UMCTL2, UMCTL2_REGS, INIT0, POST_CKE_X1024, params_post_cke_x1024);
+    var = wr_fld_r_s   (      DDR_UMCTL2, UMCTL2_REGS, INIT0, PRE_CKE_X1024,  params_pre_cke_x1024 );
+    if (init_by_pub) {
+      var = wr_fld_s_s ( var, DDR_UMCTL2, UMCTL2_REGS, INIT0, SKIP_DRAM_INIT, 0x1                  );
+    }
+    wr_fld_s_r         ( var, DDR_UMCTL2, UMCTL2_REGS, INIT0, POST_CKE_X1024, params_post_cke_x1024);
 
     wr_fld_r_r ( DDR_UMCTL2, UMCTL2_REGS, INIT1, DRAM_RSTN_X1024, params_dram_rstn_x1024);
 
@@ -788,7 +847,13 @@ inline static void config_ddr34_memory_controller_reg(void)
     }
     wr_fld_s_r       ( var, DDR_UMCTL2, UMCTL2_REGS, DFITMG1, DFI_T_WRDATA_DELAY,     0x4        );
 
-    wr_fld_r_r ( DDR_UMCTL2, UMCTL2_REGS, DFIUPD0, DIS_AUTO_CTRLUPD_SRX, 1);
+    // Ignoring assertion of dfi_init_complete signal until completion of SDRAM initialization
+    // and it also resolves the issue with init_by_pub = 0
+    wr_fld_r_r ( DDR_UMCTL2, UMCTL2_REGS, DFIMISC, DFI_INIT_COMPLETE_EN, 0);
+
+    var = wr_fld_r_s (      DDR_UMCTL2, UMCTL2_REGS, DFIUPD0, DIS_AUTO_CTRLUPD_SRX, 1);
+    // Disabling update request initiated by DDR controller during DDR initialization
+    wr_fld_s_r       ( var, DDR_UMCTL2, UMCTL2_REGS, DFIUPD0, DIS_AUTO_CTRLUPD,     1);
 
     var = wr_fld_r_s (      DDR_UMCTL2, UMCTL2_REGS, DFIUPD1, DFI_T_CTRLUPD_INTERVAL_MIN_X1024, 0x40);
     wr_fld_s_r       ( var, DDR_UMCTL2, UMCTL2_REGS, DFIUPD1, DFI_T_CTRLUPD_INTERVAL_MAX_X1024, 0xFF);
@@ -883,11 +948,13 @@ static void ecc_enable_scrubbing(void)
 		;
 	/* 9. Disable SBR programming */
 	wr_fld_r_r (DDR_UMCTL2, UMCTL2_MP, SBRCTL, SCRUB_EN, 0);
+#if 0
 	/* 10. Normal scrub operation, mode = 0, interval = 100 */
 	wr_fld_r_r (DDR_UMCTL2, UMCTL2_MP, SBRCTL, SCRUB_MODE, 0);
 	wr_fld_r_r (DDR_UMCTL2, UMCTL2_MP, SBRCTL, SCRUB_INTERVAL, 100);
 	/* 11. Enable SBR progeramming again  */
 	wr_fld_r_r (DDR_UMCTL2, UMCTL2_MP, SBRCTL, SCRUB_EN, 1);
+#endif
 	/* 12. Enable AXI port */
 	wr_fld_r_r (DDR_UMCTL2, UMCTL2_MP, PCTRL_0, PORT_EN, 1);
 	printch('>');
