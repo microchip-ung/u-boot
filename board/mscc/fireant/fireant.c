@@ -38,6 +38,7 @@ static struct mm_region fa_mem_map[] = {
 		.phys = PHYS_SPI,
 		.size = 1UL * SZ_1G,
 		.attrs = PTE_BLOCK_MEMTYPE(MT_NORMAL) |
+			 (UL(3) << 6) | /* Read-only */
 			 PTE_BLOCK_INNER_SHARE
 	}, {
 		.virt = PHYS_DEVICE_REG,
@@ -188,26 +189,37 @@ void external_cs_manage(struct udevice *dev, bool nen)
 				MSCC_M_CPU_GENERAL_CTRL_IF_SI_OWNER,
 				MSCC_F_CPU_GENERAL_CTRL_IF_SI2_OWNER(1) |
 				MSCC_F_CPU_GENERAL_CTRL_IF_SI_OWNER(2));
-		/* CS value */
+		/* CS - start disabled */
+		clrsetbits_le32(MSCC_CPU_SS_FORCE,
+				MSCC_M_CPU_SS_FORCE_SS_FORCE,
+				MSCC_F_CPU_SS_FORCE_SS_FORCE(0xffff));
+		/* CS override drive enable */
+		clrsetbits_le32(MSCC_CPU_SS_FORCE_ENA,
+				MSCC_M_CPU_SS_FORCE_ENA_SS_FORCE_ENA,
+				MSCC_F_CPU_SS_FORCE_ENA_SS_FORCE_ENA(true));
+		udelay(1);
+		/* CS - enable now */
 		clrsetbits_le32(MSCC_CPU_SS_FORCE,
 				MSCC_M_CPU_SS_FORCE_SS_FORCE,
 				MSCC_F_CPU_SS_FORCE_SS_FORCE(mask));
+
 	} else {
+		/* CS value */
+		clrsetbits_le32(MSCC_CPU_SS_FORCE,
+				MSCC_M_CPU_SS_FORCE_SS_FORCE,
+				MSCC_F_CPU_SS_FORCE_SS_FORCE(0xffff));
+		/* CS override drive enable */
+		clrsetbits_le32(MSCC_CPU_SS_FORCE_ENA,
+				MSCC_M_CPU_SS_FORCE_ENA_SS_FORCE_ENA,
+				MSCC_F_CPU_SS_FORCE_ENA_SS_FORCE_ENA(false));
+		udelay(1);
 		/* SI owner = SIBM */
 		clrsetbits_le32(MSCC_CPU_GENERAL_CTRL,
 				MSCC_M_CPU_GENERAL_CTRL_IF_SI2_OWNER |
 				MSCC_M_CPU_GENERAL_CTRL_IF_SI_OWNER,
 				MSCC_F_CPU_GENERAL_CTRL_IF_SI2_OWNER(2) |
 				MSCC_F_CPU_GENERAL_CTRL_IF_SI_OWNER(1));
-		/* CS value */
-		clrsetbits_le32(MSCC_CPU_SS_FORCE,
-				MSCC_M_CPU_SS_FORCE_SS_FORCE,
-				MSCC_F_CPU_SS_FORCE_SS_FORCE(0xffff));
 	}
-	/* CS override drive enable */
-	clrsetbits_le32(MSCC_CPU_SS_FORCE_ENA,
-			MSCC_M_CPU_SS_FORCE_ENA_SS_FORCE_ENA,
-			MSCC_F_CPU_SS_FORCE_ENA_SS_FORCE_ENA(enable));
 }
 #endif
 
@@ -312,27 +324,8 @@ void boot0(void)
 
 	debug_uart_init();
 
-#define LCPLL_STATUS 0x6110f0018
-	if (readl(LCPLL_STATUS) & BIT(13)) {
-		printascii("WARNING: LCPLL Loss-Of-Lock: ");
-		printhex8(readl(LCPLL_STATUS));
-		printch('\n');
-	}
-
 	printch('*');
 	ddr_setup();
-
-	printch('#');
-	printhex8(*(u32*)PHYS_DDR);
-#if 0
-	/* DISABLED: FDMA does not honour BOOT_MODE_ENA, causing cache
-	 * coherency issues. No BOOT_MODE_ENA and 1:1 mapping used. */
-	/* Clear bootmode - DDR maps to 0x00000000 */
-	clrbits_le32(MSCC_CPU_GENERAL_CTRL, MSCC_M_CPU_GENERAL_CTRL_BOOT_MODE_ENA);
-	(void) readl(MSCC_CPU_GENERAL_CTRL); /* Must read back register */
-	printch(',');
-	printhex8(*(u32*)PHYS_DDR);
-#endif
 
 	/* Release GIC reset */
 	clrbits_le32(MSCC_CPU_RESET, MSCC_M_CPU_RESET_GIC_RST);
