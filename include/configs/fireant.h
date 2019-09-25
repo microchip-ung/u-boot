@@ -25,7 +25,7 @@
 #define CONFIG_ENV_SECT_SIZE		SZ_256K
 
 #define CONFIG_SYS_REDUNDAND_ENVIRONMENT
-#define CONFIG_ENV_SIZE_REDUND		    CONFIG_ENV_SIZE
+#define CONFIG_ENV_SIZE_REDUND		CONFIG_ENV_SIZE
 #define CONFIG_ENV_OFFSET_REDUND        (CONFIG_ENV_OFFSET + CONFIG_ENV_SECT_SIZE)
 #endif
 
@@ -93,15 +93,13 @@
 	FIREANT_DEFAULT_MTD_ENV						\
 	"pcb=" FIREANT_PCB "\0"						\
 	"console=ttyS0,115200n8\0"					\
-	"rootargs=root=/dev/mtdblock4 rw rootfstype=squashfs\0"		\
+	"rootargs=root=/dev/ram0 rw rootfstype=squashfs\0"		\
 	"bootargs_extra=earlycon=ns16550a,mmio32,0x600100000 uio_pdrv_genirq.of_id=generic-uio loglevel=9\0" \
 	"setup=setenv bootargs console=${console} ${mtdparts} ${rootargs} ${bootargs_extra}\0" \
 	"spi_image_off=0x000180000\0"					\
-	"spi_image_len=0x000800000\0"					\
-	"spiboot=run setup; sf probe; mtdparts; bootm ${spi_image_off}#${pcb}\0" \
+	"spiboot=sf probe; mtdparts; run setup; bootm ${spi_image_off}#${pcb}\0" \
 	"ubupdate=sf probe; sf update ${loadaddr} 0 0x100000\0"		\
-	"ramroot=env set rootargs root=/dev/ram0 rw rootfstype=squashfs\0" \
-	"ramboot=run ramroot; run setup; bootm ${loadaddr}\0" \
+	"ramboot=run setup; bootm ${loadaddr}#${pcb}\0" \
 	"bootdelay=3\0"
 
 #endif	/* __INCL_INCLUDE_CONFIGS_FIREANT__ */
