@@ -81,6 +81,7 @@ typedef struct {
     //r_rxeq_reg related signals there are for SR and DFE needs to be enabled for LR/MR
     //DFE is enabled for 10G
     u8 cfg_vga_ctrl_3_0[1]   ;
+    u8 cfg_vga_cp_2_0[1]     ;
     u8 cfg_eq_res_3_0[1];    //CTLE gain control.
     u8 cfg_eqR_byp[1]        ;
     u8 cfg_eqC_force_3_0[1]  ;

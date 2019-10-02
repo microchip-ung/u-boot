@@ -277,6 +277,10 @@ static vtss_rc  vtss_ant_sd10g28_reg_cfg(vtss_sd10g28_setup_struct_t *res_struct
                 VTSS_F_SD10G_LANE_TARGET_LANE_2F_CFG_VGA_CTRL_3_0(res_struct->cfg_vga_ctrl_3_0[0]),
                 VTSS_M_SD10G_LANE_TARGET_LANE_2F_CFG_VGA_CTRL_3_0);
 
+    REG_WRM(VTSS_SD10G_LANE_TARGET_LANE_2F(sd_tgt),
+                VTSS_F_SD10G_LANE_TARGET_LANE_2F_CFG_VGA_CP_2_0(res_struct->cfg_vga_cp_2_0[0]),
+                VTSS_M_SD10G_LANE_TARGET_LANE_2F_CFG_VGA_CP_2_0);
+
     REG_WRM(VTSS_SD10G_LANE_TARGET_LANE_0B(sd_tgt),
                 VTSS_F_SD10G_LANE_TARGET_LANE_0B_CFG_EQ_RES_3_0(res_struct->cfg_eq_res_3_0[0]),
                 VTSS_M_SD10G_LANE_TARGET_LANE_0B_CFG_EQ_RES_3_0);
@@ -420,19 +424,11 @@ static vtss_rc  vtss_ant_sd10g28_reg_cfg(vtss_sd10g28_setup_struct_t *res_struct
         VTSS_F_SD10G_LANE_TARGET_LANE_0E_CFG_TXLB_EN(res_struct->cfg_txlb_en[0]),
                 VTSS_M_SD10G_LANE_TARGET_LANE_0E_CFG_RXLB_EN |
         VTSS_M_SD10G_LANE_TARGET_LANE_0E_CFG_TXLB_EN);
-    VTSS_MSLEEP(1);
+
     REG_WRM(VTSS_SD_LANE_TARGET_SD_LANE_CFG(sd_lane_tgt),
                 VTSS_F_SD_LANE_TARGET_SD_LANE_CFG_MACRO_RST(0),
                 VTSS_M_SD_LANE_TARGET_SD_LANE_CFG_MACRO_RST);
-    VTSS_MSLEEP(1);
-    REG_WRM(VTSS_SD10G_LANE_TARGET_LANE_83(sd_tgt),
-                VTSS_F_SD10G_LANE_TARGET_LANE_83_R_CDR_RSTN(0),
-                VTSS_M_SD10G_LANE_TARGET_LANE_83_R_CDR_RSTN);
-    VTSS_MSLEEP(1);
-    REG_WRM(VTSS_SD10G_LANE_TARGET_LANE_83(sd_tgt),
-                VTSS_F_SD10G_LANE_TARGET_LANE_83_R_CDR_RSTN(1),
-                VTSS_M_SD10G_LANE_TARGET_LANE_83_R_CDR_RSTN);
-    VTSS_MSLEEP(1);
+
     REG_WRM(VTSS_SD10G_LANE_TARGET_LANE_50(sd_tgt),
                 VTSS_F_SD10G_LANE_TARGET_LANE_50_CFG_SSC_RESETB(1),
                 VTSS_M_SD10G_LANE_TARGET_LANE_50_CFG_SSC_RESETB);
@@ -472,6 +468,7 @@ static vtss_sd10g28_setup_struct_t sdconf = {
 	.cfg_en_main = {0x1},
 	.cfg_tap_main = {0x1},
 	.cfg_vga_ctrl_3_0 = {0x5},
+	.cfg_vga_cp_2_0 = { 0x0 },
 	.cfg_eq_res_3_0 = {0xa},
 	.cfg_eqR_byp = {0x1},
 	.cfg_eqC_force_3_0 = {0x8},
@@ -514,15 +511,6 @@ void fireant_serdes_port_init(int port,
 	debug("Initializing port %d, serdes %d # %d\n",
 	      port, serdes_type, serdes_idx);
 	vtss_ant_sd10g28_reg_cfg(&sdconf, port, serdes_type, serdes_idx);
-	if (port == 64) {	/* NPI */
-		/* Check DEV2G5[64]:PCS1G_CFG_STATUS:PCS1G_LINK_STATUS */
-		u32 val;
-		val = readl((void*)(0x610123F80 + (port*4)));
-		debug("DEV2G5[%d]:PCS1G_LINK_STATUS: 0x%08x\n", port, val);
-		if ((val & 0xFF) != 0x11) {
-			printf("PCS1G_LINK_STATUS[%d] bad: 0x%08x\n", port, val);
-		}
-	}
 }
 
 void fireant_serdes_cmu_init(void)

@@ -102,6 +102,9 @@ enum fireant_ctrl_regs {
 #define ANA_AC_PGID_CFG1(base, gi)        SWITCHREG_IX(base,0x30000,gi,4,0,1)
 #define ANA_AC_PGID_CFG2(base, gi)        SWITCHREG_IX(base,0x30000,gi,4,0,2)
 #define ANA_AC_PGID_MISC_CFG(base, gi)    SWITCHREG_IX(base,0x30000,gi,4,0,3)
+#define ANA_AC_SRC_CFG0(base, gi)	  SWITCHREG_IX(base,0x33e00,gi,4,0,0)
+#define ANA_AC_SRC_CFG1(base, gi)	  SWITCHREG_IX(base,0x33e00,gi,4,0,1)
+#define ANA_AC_SRC_CFG2(base, gi)	  SWITCHREG_IX(base,0x33e00,gi,4,0,2)
 #define ASM_STAT_CFG(base)                SWITCHREG(base, 0x2080)
 #define QSYS_CAL_AUTO(base, ri)           SWITCHREG(base, 0x240 + (ri))
 #define QSYS_CAL_CTRL(base)               SWITCHREG(base, 0x249)
@@ -134,7 +137,9 @@ enum fireant_ctrl_regs {
 #define  DEV1G_PCS1G_ANEG_CFG_ANEG_RESTART_ONE_SHOT BIT(1)
 #define  DEV1G_PCS1G_ANEG_CFG_ANEG_ENA              BIT(0)
 #define DEV1G_PCS1G_ANEG_STATUS(target)   SWITCHREG(target, 0x1e)
-#define  DEV1G_PCS1G_LINK_STATUS		 BIT(4)
+#define  DEV1G_PCS1G_ANEG_STATUS_ANEG_COMPLETE	    BIT(0)
+#define DEV1G_PCS1G_LINK_STATUS(target)	  SWITCHREG(target,0x20)
+#define  DEV1G_PCS1G_LINK_STATUS_LINK_UP	    BIT(4)
 #define DEV1G_MAC_IFG_CFG(target)         SWITCHREG(target, 0x13)
 #define  DEV1G_MAC_IFG_CFG_TX_IFG(x)             (GENMASK(12,8) & ((x) << 8))
 #define  DEV1G_MAC_IFG_CFG_RX_IFG2(x)            (GENMASK(7,4) & ((x) << 4))
@@ -228,6 +233,7 @@ struct fireant_phy_port {
 
 struct fireant_private {
 	void __iomem *regs[REGS_NAMES_COUNT];
+	bool initialized;
 	struct mii_dev *bus[FIREANT_MIIM_BUS_COUNT];
 	struct fireant_phy_port ports[MAX_PORT];
 };
@@ -247,7 +253,7 @@ static void hexdump(u8 *buf, int len)
 	len = min(len, 60);
 	for (i = 0; i < len; i++) {
 		if ((i % 16) == 0)
-			printf("%s%p: ", i ? "\n" : "", &buf[i]);
+			printf("%s%04x: ", i ? "\n" : "", i);
 		printf("%02x ", buf[i]);
 	}
 	printf("\n");
@@ -264,6 +270,19 @@ static int ram_init(u32 val, void __iomem *addr)
 	}
 
 	return 0;
+}
+
+static bool has_link(struct fireant_private *priv, int port)
+{
+	u32 mask, val;
+	if (priv->ports[port].bus) {
+		val = readl(DEV1G_PCS1G_LINK_STATUS(priv->regs[port]));
+		mask = DEV1G_PCS1G_LINK_STATUS_LINK_UP;
+	} else {
+		val = readl(DEV1G_PCS1G_ANEG_STATUS(priv->regs[port]));
+		mask = DEV1G_PCS1G_ANEG_STATUS_ANEG_COMPLETE;
+	}
+	return !!(val & mask);
 }
 
 static int fireant_switch_init(struct fireant_private *priv)
@@ -321,8 +340,7 @@ static void fireant_switch_config(struct fireant_private *priv)
 	/* Enable shadow 10G interfaces */
 	for (i = 0; i < MAX_PORT; i++) {
 		struct fireant_phy_port *p = &priv->ports[i];
-		if (p->active &&
-		    p->serdes_args[SERDES_ARG_SERDES] == FA_SERDES_TYPE_10G)
+		if (p->active)
 			setbits_le32(DSM_DEV_TX_STOP_WM_CFG(priv->regs[DSM], i),
 				     DSM_DEV_TX_STOP_WM_CFG_DEV10G_SHADOW_ENA);
 	}
@@ -350,6 +368,17 @@ static void fireant_switch_config(struct fireant_private *priv)
 	writel(0x00000000, ANA_AC_PGID_CFG(priv->regs[ANA_AC], PGID_HOST));
 	writel(0x00000000, ANA_AC_PGID_CFG1(priv->regs[ANA_AC], PGID_HOST));
 	writel(0x00000000, ANA_AC_PGID_CFG2(priv->regs[ANA_AC], PGID_HOST));
+
+	/*
+	 * Disable port-to-port by switching
+	 * Put front ports in "port isolation modes" - i.e. they can't send
+	 * to other ports - via the PGID sorce masks.
+	 */
+	for (i = 0; i < MAX_PORT; i++) {
+		writel(0, ANA_AC_SRC_CFG0(priv->regs[ANA_AC], i));
+		writel(0, ANA_AC_SRC_CFG1(priv->regs[ANA_AC], i));
+		writel(0, ANA_AC_SRC_CFG2(priv->regs[ANA_AC], i));
+	}
 
 #if defined(CONFIG_CPU_PGID_ENA)
 	/* CPU copy UC+MC:FLOOD */
@@ -616,6 +645,9 @@ static int fireant_initialize(struct fireant_private *priv)
 
 	fireant_cpu_capture_setup(priv);
 
+	/* Up & running */
+	priv->initialized = true;
+
 	return 0;
 }
 
@@ -623,36 +655,36 @@ static int fireant_start(struct udevice *dev)
 {
 	struct fireant_private *priv = dev_get_priv(dev);
 	struct eth_pdata *pdata = dev_get_platdata(dev);
-	const unsigned char mac[ETH_ALEN] = {0xff, 0xff, 0xff, 0xff, 0xff,
-		0xff };
-	int ret;
+	const u8 mac[ETH_ALEN] = {0xff, 0xff, 0xff, 0xff, 0xff, 0xff};
+	int i, ret;
 
 	debug("%s\n", __FUNCTION__);
 
-	ret = fireant_initialize(priv);
-	if (ret)
-		return ret;
+	if (!priv->initialized) {
+		ret = fireant_initialize(priv);
+		if (ret)
+			return ret;
 
-	/* Set MAC address tables entries for CPU redirection */
-	ret = fireant_mac_table_add(priv, mac, PGID_BROADCAST);
-	if (ret)
-		return ret;
+		/* Set MAC address tables entries for CPU redirection */
+		ret = fireant_mac_table_add(priv, mac, PGID_BROADCAST);
+		if (ret)
+			return ret;
 
-	ret = fireant_mac_table_add(priv, pdata->enetaddr, PGID_HOST);
-	if (ret)
-		return ret;
+		ret = fireant_mac_table_add(priv, pdata->enetaddr, PGID_HOST);
+		if (ret)
+			return ret;
+	}
+
+	for (i = 0; i < MAX_PORT; i++)
+		if (priv->ports[i].active)
+			printf("Port %2d: %s\n", i, has_link(priv, i) ? "Up" : "Down");
 
 	return 0;
 }
 
 static void fireant_stop(struct udevice *dev)
 {
-	struct fireant_private *priv = dev_get_priv(dev);
-
 	debug("%s\n", __FUNCTION__);
-
-	/* Disable switch-core and queue system */
-	writel(0x0, HSCH_RESET_CFG(priv->regs[HSCH]));
 }
 
 static int fireant_send(struct udevice *dev, void *packet, int length)
@@ -864,7 +896,6 @@ static const struct eth_ops fireant_ops = {
 	.stop         = fireant_stop,
 	.send         = fireant_send,
 	.recv         = fireant_recv,
-	//.write_hwaddr = fireant_write_hwaddr,
 };
 
 static const struct udevice_id mscc_fireant_ids[] = {
@@ -887,7 +918,7 @@ static int do_switch(cmd_tbl_t *cmdtp, int flag, int argc,
 		       char * const argv[])
 {
 	struct fireant_private *priv = dev_priv;
-	unsigned char mac[ETH_ALEN];
+	u8 mac[ETH_ALEN];
 	int i, addr, cnt = 0;
 	u32 cfg0, cfg1, cfg2;
 
@@ -902,9 +933,16 @@ static int do_switch(cmd_tbl_t *cmdtp, int flag, int argc,
 		}
 		for (i = 0; i < MAX_PORT; i++)
 			if (priv->ports[i].active) {
-				u32 val = readl(DEV1G_PCS1G_ANEG_STATUS(priv->regs[i]));
+				u32 mask, val;
+				if (priv->ports[i].bus) {
+					val = readl(DEV1G_PCS1G_LINK_STATUS(priv->regs[i]));
+					mask = DEV1G_PCS1G_LINK_STATUS_LINK_UP;
+				} else {
+					val = readl(DEV1G_PCS1G_ANEG_STATUS(priv->regs[i]));
+					mask = DEV1G_PCS1G_ANEG_STATUS_ANEG_COMPLETE;
+				}
 				printf("%2d: Link %s (0x%08x)\n", i,
-				       val & DEV1G_PCS1G_LINK_STATUS ? "Up" : "--",
+				       val & mask ? "Up" : "--",
 				       val);
 			}
 	}
