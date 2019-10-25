@@ -94,12 +94,15 @@
 	"pcb=" FIREANT_PCB "\0"						\
 	"console=ttyS0,115200n8\0"					\
 	"rootargs=root=/dev/ram0 rw rootfstype=squashfs\0"		\
-	"bootargs_extra=earlycon=ns16550a,mmio32,0x600100000 uio_pdrv_genirq.of_id=generic-uio loglevel=9\0" \
+	"bootargs_extra=earlycon=ns16550a,mmio32,0x600100000 loglevel=9\0" \
 	"setup=setenv bootargs console=${console} ${mtdparts} ${rootargs} ${bootargs_extra}\0" \
-	"spi_image_off=0x000180000\0"					\
+	"spi_image_off=180000\0"					\
 	"spiboot=sf probe; mtdparts; run setup; bootm ${spi_image_off}#${pcb}\0" \
-	"ubupdate=sf probe; sf update ${loadaddr} 0 0x100000\0"		\
-	"ramboot=run setup; bootm ${loadaddr}#${pcb}\0" \
+	"spipdate=sf probe; sf update ${fileaddr} ${spi_image_off} ${filesize}\0" \
+	"ubupdate=sf probe; sf update ${fileaddr} 0 ${filesize}\0"	\
+	"ramboot=run setup; bootm #${pcb}\0"				\
 	"bootdelay=3\0"
+
+#define CONFIG_ENV_FLAGS_LIST_STATIC "pcb:sc,pcb_rev:do"
 
 #endif	/* __INCL_INCLUDE_CONFIGS_FIREANT__ */
