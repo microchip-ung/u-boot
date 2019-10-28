@@ -89,19 +89,20 @@
 #error Unknown board type
 #endif
 
-#define CONFIG_EXTRA_ENV_SETTINGS					\
-	FIREANT_DEFAULT_MTD_ENV						\
-	"pcb=" FIREANT_PCB "\0"						\
-	"console=ttyS0,115200n8\0"					\
-	"rootargs=root=/dev/ram0 rw rootfstype=squashfs\0"		\
-	"bootargs_extra=earlycon=ns16550a,mmio32,0x600100000 loglevel=9\0" \
+#define CONFIG_EXTRA_ENV_SETTINGS					                                       \
+	FIREANT_DEFAULT_MTD_ENV						                                           \
+	"bootargs_extra=earlycon=ns16550a,mmio32,0x600100000 loglevel=4\0"                     \
+	"bootcmd=run spiboot\0"                                                                \
+	"bootdelay=3\0"                                                                        \
+	"console=ttyS0,115200n8\0"					                                           \
+	"pcb=" FIREANT_PCB "\0"						                                           \
+	"ramboot=run setup; bootm #${pcb}\0"				                                   \
+	"rootargs=root=/dev/ram0 rw rootfstype=squashfs\0"		                               \
 	"setup=setenv bootargs console=${console} ${mtdparts} ${rootargs} ${bootargs_extra}\0" \
-	"spi_image_off=180000\0"					\
-	"spiboot=sf probe; mtdparts; run setup; bootm ${spi_image_off}#${pcb}\0" \
-	"spipdate=sf probe; sf update ${fileaddr} ${spi_image_off} ${filesize}\0" \
-	"ubupdate=sf probe; sf update ${fileaddr} 0 ${filesize}\0"	\
-	"ramboot=run setup; bootm #${pcb}\0"				\
-	"bootdelay=3\0"
+	"spi_image_off=180000\0"					                                           \
+	"spiboot=sf probe; mtdparts; run setup; bootm ${spi_image_off}#${pcb}\0"               \
+	"spipdate=sf probe; sf update ${fileaddr} ${spi_image_off} ${filesize}\0"              \
+	"ubupdate=sf probe; sf update ${fileaddr} 0 ${filesize}\0"
 
 #define CONFIG_ENV_FLAGS_LIST_STATIC "pcb:sc,pcb_rev:do"
 
