@@ -51,11 +51,35 @@
         status = "okay";
 };
 
+&gpio {
+	spi2_pins: spi2-pins {
+		spi2 {
+			// CLK, D0, D1
+			pins = "GPIO_39", "GPIO_40", "GPIO_41";
+			function = "spi2";
+		};
+		cs {
+			// CS
+			pins = "GPIO_44";
+			function = "spi";
+		};
+	};
+};
+
 &spi0 {
 	status = "okay";
+	interface-mapping-mask = <0x4000>;      // NAND CS14 = SPI2
 	spi-flash@0 {
 		compatible = "jedec,spi-nor";
 		spi-max-frequency = <8000000>; /* Max NOR speed */
 		reg = <0>; /* CS0 */
+	};
+	// Dedicated SPI2 interface
+	spi-nand@e {
+		compatible = "spi-nand";
+		pinctrl-0 = <&spi2_pins>;
+		pinctrl-names = "default";
+		spi-max-frequency = <28000000>;
+		reg = <14>;
 	};
 };
