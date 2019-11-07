@@ -118,6 +118,8 @@ static int mscc_pinmux_set_mux(struct udevice *dev,
 		regoff = info->mscc_gpios[MSCC_GPIO_ALT1];
 	}
 
+	debug("%s: GPIO%d set alt func %d\n", __func__, pin_selector, f);
+
 	if (f & BIT(0))
 		mscc_setbits(offset, info->regs + regoff);
 	else
@@ -261,14 +263,17 @@ int mscc_pinconf_set_param(struct udevice *dev, u32 pin, u32 param,  u32 arg)
 	case PIN_CONFIG_BIAS_PULL_UP:
 	case PIN_CONFIG_BIAS_DISABLE:
 	case PIN_CONFIG_BIAS_PULL_DOWN:
+		debug("%s: GPIO%d set bias 0x%x\n", __func__, pin, arg);
 		clrsetbits_le32(reg_addr, BIAS_BITS, arg);
 		break;
 
 	case PIN_CONFIG_INPUT_SCHMITT_ENABLE:
+		debug("%s: GPIO%d schmitt 0x%x\n", __func__, pin, arg);
 		clrsetbits_le32(reg_addr, SCHMITT_BIT, arg);
 		break;
 
 	case PIN_CONFIG_DRIVE_STRENGTH:
+		debug("%s: GPIO%d drive-strength 0x%x\n", __func__, pin, arg);
 		clrsetbits_le32(reg_addr, DRIVE_MASK, arg);
 		break;
 
@@ -287,6 +292,7 @@ static int mscc_pinconf_set(struct udevice *dev, unsigned int pin,
 
 	switch (param) {
 	case PIN_CONFIG_OUTPUT:
+		debug("%s: GPIO%d set %s\n", __func__, pin, arg ? "ON" : "OFF");
 		if (arg)
 			mscc_writel(pin, mscc_regaddr(info, MSCC_GPIO_OUT_SET));
 		else
@@ -295,6 +301,7 @@ static int mscc_pinconf_set(struct udevice *dev, unsigned int pin,
 		break;
 
 	case PIN_CONFIG_INPUT_ENABLE:
+		debug("%s: GPIO%d set as %sput\n", __func__, pin, arg ? "out" : "in");
 		mscc_clrbits(pin, mscc_regaddr(info, MSCC_GPIO_OE));
 		break;
 
