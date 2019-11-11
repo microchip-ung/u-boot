@@ -4,11 +4,22 @@
  */
 
 #include <dt-bindings/gpio/gpio.h>
+#include <dt-bindings/clk/mchp,fireant.h>
 
 / {
 	compatible = "mscc,fireant";
 	#address-cells = <2>;
 	#size-cells = <1>;
+
+	aliases {
+		spi0 = &spi0;
+		serial0 = &uart0;
+		serial1 = &uart1;
+	};
+
+	chosen {
+		stdout-path = "serial0:115200n8";
+	};
 
 	cpus {
 		#address-cells = <2>;
@@ -42,17 +53,23 @@
 	};
 
 	clocks: clocks {
-
+		#address-cells = <2>;
+		#size-cells = <1>;
+		ranges;
 		ahb_clk: ahb-clk {
 			compatible = "fixed-clock";
 			#clock-cells = <0>;
 			clock-frequency = <250000000>;
 		};
-
 		sys_clk: sys-clk {
 			compatible = "fixed-clock";
 			#clock-cells = <0>;
 			clock-frequency = <625000000>;
+		};
+                clks: clks@61110000c {
+			compatible = "mchp,fireant-clock";
+			#clock-cells = <1>;
+			reg = <6 0x1110000c 0x24>;
 		};
 	};
 
@@ -61,6 +78,32 @@
 		#address-cells = <2>;
 		#size-cells = <1>;
 		ranges;
+
+		uart0: serial@600100000 {
+			pinctrl-0 = <&uart_pins>;
+			pinctrl-names = "default";
+			compatible = "ns16550a";
+			reg = <6 0x00100000 0x20>;
+			clocks = <&ahb_clk>;
+			clock-frequency = <250000000>;
+			reg-io-width = <4>;
+			reg-shift = <2>;
+
+			status = "disabled";
+		};
+
+		uart1: serial@600102000 {
+			pinctrl-0 = <&uart2_pins>;
+			pinctrl-names = "default";
+			compatible = "ns16550a";
+			reg = <6 0x00102000 0x20>;
+			clocks = <&ahb_clk>;
+			clock-frequency = <250000000>;
+			reg-io-width = <4>;
+			reg-shift = <2>;
+
+			status = "disabled";
+		};
 
                 spi0: spi-master@600104000 {
 			#address-cells = <1>;
@@ -118,6 +161,28 @@
 				pins = "GPIO_23", "GPIO_24";
 				function = "uart3";
 			};
+
+			emmc_pins: emmc-pins {
+				pins = "GPIO_34", "GPIO_35", "GPIO_36",
+					"GPIO_37", "GPIO_38", "GPIO_39",
+					"GPIO_40", "GPIO_41", "GPIO_42",
+					"GPIO_43", "GPIO_44", "GPIO_45",
+					"GPIO_46", "GPIO_47";
+				function = "emmc";
+			};
+		};
+
+		sdhci0: sdhci@600800000 {
+			compatible = "mscc,fireant-sdhci";
+			status = "disabled";
+			reg = <6 0x00800000 0x1000>, <6 0x00000000 0xd0>;
+			pinctrl-0 = <&emmc_pins>;
+			pinctrl-names = "default";
+			clocks = <&clks CLK_ID_AUX1>;
+			clock-names = "core";
+			assigned-clocks = <&clks CLK_ID_AUX1>;
+			assigned-clock-rates = <800000000>;
+			bus-width = <8>;
 		};
 
                 i2c0: i2c@600101000 {

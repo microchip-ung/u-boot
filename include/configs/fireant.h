@@ -108,4 +108,7 @@
 
 #define CONFIG_ENV_FLAGS_LIST_STATIC "pcb:sc,pcb_rev:do"
 
+/* Need writeb */
+#define CONFIG_MMC_SDHCI_IO_ACCESSORS
+
 #endif	/* __INCL_INCLUDE_CONFIGS_FIREANT__ */

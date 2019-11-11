@@ -7,11 +7,6 @@
 #include "mscc,fireant_pcb.dtsi"
 #include <dt-bindings/mscc/fireant_data.h>
 
-/ {
-	model = "FireAnt PCB134 Reference Board";
-	compatible = "mscc,fireant-pcb134", "mscc,fireant";
-};
-
 &gpio {
 	miim3_pins: miim3-pins {
 		pins = "GPIO_52", "GPIO_53";
