@@ -3,7 +3,6 @@
  * Copyright (c) 2019 Microsemi Corporation
  */
 
-#define DEBUG
 #include <common.h>
 #include <clk.h>
 #include <dm.h>
@@ -17,7 +16,7 @@
 
 /* 400KHz is max freq for card ID etc. Use that as min */
 #define FIREANT_SDHC_MIN_FREQ	KHZ(400)
-#define FIREANT_EMMC_CLK	MHZ(1)
+#define FIREANT_EMMC_DEF_CLK	MHZ(50)
 #define FIREANT_EMMC_MAX_CLK	MHZ(100)
 
 #define CPU_REGS_GENERAL_CTRL   (0x22 * 4)
@@ -29,7 +28,7 @@
 #define  ACP_CACHE_FORCE_ENA    BIT(4)
 #define  ACP_AWCACHE            BIT(3)
 #define  ACP_ARCACHE            BIT(2)
-#define  ACP_CACHE_MASK         (ACP_CACHE_FORCE_ENA|ACP_AWCACHE|ACP_ARCACHE)
+#define  ACP_CACHE_MASK         GENMASK(4, 2)
 
 #define MSHC2_VERSION                   0x500   /* Off 0x140, reg 0x0 */
 #define MSHC2_TYPE                      0x504   /* Off 0x140, reg 0x1 */
@@ -111,7 +110,7 @@ static inline u32 fireant_sdhci_readl(struct sdhci_host *host, int reg)
 {
 	u32 val = readl(host->ioaddr + reg);
 	if (reg == SDHCI_INT_STATUS && (val & SDHCI_INT_ERROR)) {
-		debug("Error: INT_STATUS = %08x\n", val);
+		printf("Error: INT_STATUS = %08x\n", val);
 	}
 	return val;
 }
@@ -158,17 +157,18 @@ static int fireant_sdhci_probe(struct udevice *dev)
 	/* Set EMMC */
 	sdhci_fireant_set_emmc(host);
 
-#if defined(CONFIG_MMC_SDHCI_ADMA)
-	/* Set AXI bus master to use cached access (for ADMA) */
-	fireant_set_cacheable(dev, ACP_CACHE_FORCE_ENA|ACP_AWCACHE|ACP_ARCACHE);
-#endif
+	if (CONFIG_IS_ENABLED(MMC_SDHCI_ADMA))
+		/* Set ACP bus master to use un-cached access (for ADMA) */
+		fireant_set_cacheable(dev, ACP_CACHE_FORCE_ENA);
 
 	max_clk = fdtdec_get_int(gd->fdt_blob, dev_of_offset(dev),
-				 "max-frequency", FIREANT_EMMC_CLK);
+				 "max-frequency", FIREANT_EMMC_DEF_CLK);
 	if (!max_clk)
 		return -EINVAL;
 
 	host->max_clk = FIREANT_EMMC_MAX_CLK;
+	if (host->bus_width == 8)
+		host->host_caps |= MMC_MODE_8BIT;
 
 	ret = sdhci_setup_cfg(&plat->cfg, host, max_clk, FIREANT_SDHC_MIN_FREQ);
 	if (ret)
