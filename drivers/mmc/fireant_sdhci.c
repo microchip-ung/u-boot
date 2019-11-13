@@ -158,8 +158,10 @@ static int fireant_sdhci_probe(struct udevice *dev)
 	/* Set EMMC */
 	sdhci_fireant_set_emmc(host);
 
+#if defined(CONFIG_MMC_SDHCI_ADMA)
 	/* Set AXI bus master to use cached access (for ADMA) */
 	fireant_set_cacheable(dev, ACP_CACHE_FORCE_ENA|ACP_AWCACHE|ACP_ARCACHE);
+#endif
 
 	max_clk = fdtdec_get_int(gd->fdt_blob, dev_of_offset(dev),
 				 "max-frequency", FIREANT_EMMC_CLK);
