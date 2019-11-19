@@ -6,6 +6,7 @@
 /dts-v1/;
 #include "mscc,fireant_pcb.dtsi"
 #include <dt-bindings/mscc/fireant_data.h>
+#include "mscc,fireant_nand.dtsi"
 
 / {
 	model = "FireAnt PCB135 Reference Board";

@@ -5,34 +5,9 @@
 
 /dts-v1/;
 #include "mscc,fireant_pcb134.dtsi"
+#include "mscc,fireant_nand.dtsi"
 
 / {
 	model = "FireAnt PCB134/NAND Reference Board";
 	compatible = "mscc,fireant-pcb134", "mscc,fireant";
-};
-
-&gpio {
-	spi2_pins: spi2-pins {
-		spi2 {
-			// CLK, D0, D1
-			pins = "GPIO_39", "GPIO_40", "GPIO_41";
-			function = "spi2";
-		};
-		cs {
-			// CS
-			pins = "GPIO_44";
-			function = "spi";
-		};
-	};
-};
-
-&spi0 {
-	// Dedicated SPI2 interface
-	spi-nand@e {
-		compatible = "spi-nand";
-		pinctrl-0 = <&spi2_pins>;
-		pinctrl-names = "default";
-		spi-max-frequency = <28000000>;
-		reg = <14>;
-	};
 };

@@ -12,7 +12,6 @@
 
 &spi0 {
 	status = "okay";
-	interface-mapping-mask = <0x4000>;      // NAND CS14 = SPI2
 	spi-flash@0 {
 		compatible = "jedec,spi-nor";
 		spi-max-frequency = <8000000>; /* Max NOR speed */
