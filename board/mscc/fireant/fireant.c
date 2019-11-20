@@ -344,6 +344,51 @@ int arch_cpu_init(void)
 	return 0;
 }
 
+/*
+ * The final tables are identical to early tables, but the tables are
+ * in DDR memory instead of device SRAM (which is supposed to be used
+ * by the PoE controller).
+ */
+static inline void final_mmu_setup(void)
+{
+	u64 tlb_addr_save;
+	unsigned int el = current_el();
+
+	/* Use allocated (board_f.c) memory for TLB */
+	tlb_addr_save = gd->arch.tlb_addr;
+
+	/* Reset the fill ptr */
+	gd->arch.tlb_fillptr = gd->arch.tlb_addr;
+
+	/* Create normal system page tables */
+	setup_pgtables();
+
+	/* Create emergency page tables */
+	gd->arch.tlb_emerg = gd->arch.tlb_addr = gd->arch.tlb_fillptr;
+	setup_pgtables();
+
+	/* Restore normal TLB addr */
+	gd->arch.tlb_addr = tlb_addr_save;
+
+	/* Disable cache and MMU */
+	dcache_disable();	/* TLBs are invalidated */
+	invalidate_icache_all();
+
+	/* point TTBR to the new table */
+	set_ttbr_tcr_mair(el, gd->arch.tlb_addr, get_tcr(el, NULL, NULL),
+			  MEMORY_ATTRIBUTES);
+
+	set_sctlr(get_sctlr() | CR_M);
+}
+
+void enable_caches(void)
+{
+	final_mmu_setup();
+	__asm_invalidate_tlb_all();
+	icache_enable();
+	dcache_enable();
+}
+
 #if defined(CONFIG_ENABLE_ARM_SOC_BOOT0_HOOK)
 void boot0(void)
 {
