@@ -1342,6 +1342,15 @@ void android_print_contents(const struct andr_img_hdr *hdr);
 #endif /* CONFIG_ANDROID_BOOT_IMAGE */
 
 /**
+ * print_decomp_msg() - Print a suitable decompression/loading message
+ *
+ * @type:	OS type (IH_OS_...)
+ * @comp_type:	Compression type being used (IH_COMP_...)
+ * @is_xip:	true if the load address matches the image start
+ */
+void print_decomp_msg(int comp_type, int type, bool is_xip);
+
+/**
  * board_fit_config_name_match() - Check for a matching board name
  *
  * This is used when SPL loads a FIT containing multiple device tree files

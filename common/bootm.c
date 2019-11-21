@@ -19,6 +19,7 @@
 #include <lzma/LzmaDec.h>
 #include <lzma/LzmaTools.h>
 #include <linux/xz.h>
+#include <gzip.h>
 #if defined(CONFIG_CMD_USB)
 #include <usb.h>
 #endif
@@ -300,7 +301,6 @@ static int bootm_find_other(cmd_tbl_t *cmdtp, int flag, int argc,
 }
 #endif /* USE_HOSTC */
 
-#if !defined(USE_HOSTCC) || defined(CONFIG_FIT_SIGNATURE)
 /**
  * handle_decomp_error() - display a decompression error
  *
@@ -338,7 +338,6 @@ static int handle_decomp_error(int comp_type, size_t uncomp_size, int ret)
 
 	return BOOTM_ERR_RESET;
 }
-#endif
 
 int bootm_decomp_image(int comp, ulong load, ulong image_start, int type,
 		       void *load_buf, void *image_buf, ulong image_len,
@@ -430,7 +429,7 @@ int bootm_decomp_image(int comp, ulong load, ulong image_start, int type,
 	}
 
 	if (ret)
-		return handle_decomp_error(comp, image_len, unc_len, ret);
+		return handle_decomp_error(comp, unc_len, ret);
 	*load_end = load + image_len;
 
 	puts("OK\n");
