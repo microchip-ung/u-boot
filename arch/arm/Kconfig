@@ -1496,22 +1496,6 @@ config TARGET_FIREANT
 	  Support for MSCC FireAnt reference board platform. It support
 	  2Gb DDR, and 2 A53 and a M3 core.
 
-choice
-	prompt "FireAnt Emulation support"
-	default TARGET_FIREANT_REAL
-	depends on TARGET_FIREANT
-
-config TARGET_FIREANT_REAL
-	bool "FireAnt raw metal"
-
-config TARGET_FIREANT_FVP
-	bool "FireAnt on DS-5 FVP"
-
-config TARGET_FIREANT_VELOCE
-	bool "FireAnt on Veloce"
-
-endchoice
-
 config TARGET_H2200
 	bool "Support h2200"
 	select CPU_PXA
@@ -1857,5 +1841,3 @@ config SPL_LDSCRIPT
 	default "arch/arm/cpu/arm926ejs/mxs/u-boot-spl.lds" if (ARCH_MX23 || ARCH_MX28) && !SPL_FRAMEWORK
 	default "arch/arm/cpu/arm1136/u-boot-spl.lds" if CPU_ARM1136
 	default "arch/arm/cpu/armv8/u-boot-spl.lds" if ARM64
-
-
