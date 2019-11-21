@@ -36,8 +36,6 @@
 #define  MSHC2_EMMC_CTRL_EMMC_RST_N     BIT(2)
 #define  MSHC2_EMMC_CTRL_IS_EMMC        BIT(0)
 
-DECLARE_GLOBAL_DATA_PTR;
-
 struct fireant_sdhci_plat {
 	struct mmc_config cfg;
 	struct mmc mmc;
@@ -170,12 +168,13 @@ static int fireant_sdhci_probe(struct udevice *dev)
 	if (host->bus_width == 8)
 		host->host_caps |= MMC_MODE_8BIT;
 
+	host->mmc = &plat->mmc;
+	host->mmc->dev = dev;
+
 	ret = sdhci_setup_cfg(&plat->cfg, host, max_clk, FIREANT_SDHC_MIN_FREQ);
 	if (ret)
 		return ret;
 
-	host->mmc = &plat->mmc;
-	host->mmc->dev = dev;
 	host->mmc->priv = host;
 	upriv->mmc = host->mmc;
 
