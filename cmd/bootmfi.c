@@ -14,7 +14,7 @@
 #include <jffs2/load_kernel.h>
 #include <spi_flash.h>
 #include <asm/io.h>
-#include <environment.h>
+#include <env_internal.h>
 #include "../common/firmware_vimage.h"
 #include <malloc.h>
 
