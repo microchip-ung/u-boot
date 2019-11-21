@@ -7,6 +7,7 @@
 #include <asm/io.h>
 #include <led.h>
 #include <miiphy.h>
+#include <env.h>
 
 enum {
 	BOARD_TYPE_PCB110 = 0xAABBCE00,
@@ -146,3 +147,23 @@ int embedded_dtb_select(void)
 	return 0;
 }
 #endif
+
+int board_late_init(void)
+{
+	if (env_get("pcb"))
+		return 0;	/* Overridden, it seems */
+	switch (gd->board_type) {
+	case BOARD_TYPE_PCB110:
+		env_set("pcb", "pcb110");
+		break;
+	case BOARD_TYPE_PCB111:
+		env_set("pcb", "pcb111");
+		break;
+	case BOARD_TYPE_PCB112:
+		env_set("pcb", "pcb112");
+		break;
+	default:
+		env_set("pcb", "unknown");
+	}
+	return 0;
+}

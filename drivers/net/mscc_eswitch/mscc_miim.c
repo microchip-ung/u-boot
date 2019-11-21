@@ -135,7 +135,7 @@ struct mii_dev *mscc_mdiobus_init(struct mscc_miim_dev *miim, int miim_index,
 		return NULL;
 
 	sprintf(bus->name, "miim-bus%d", miim_index);
-	debug("%s: Add bus @ %p %s addr 0x%llx\n", __FUNCTION__, bus, bus->name, miim_base);
+	debug("%s: Add bus @ %p %s addr %p\n", __FUNCTION__, bus, bus->name, (void*)miim_base);
 
 	miim[miim_index].regs = ioremap(miim_base, miim_size);
 	miim[miim_index].miim_base = miim_base;
