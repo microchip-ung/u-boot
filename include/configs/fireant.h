@@ -79,12 +79,18 @@
 #define FIREANT_DEFAULT_MTD_ENV    /* Go away */
 #endif
 
+#if defined(CONFIG_MMC_SDHCI)
+#define PCB_SUFFIX "_emmc"
+#else
+#define PCB_SUFFIX ""
+#endif
+
 #if defined (CONFIG_DDR_FIREANT_PCB125)
-#define FIREANT_PCB "pcb125"
+#define FIREANT_PCB "pcb125" PCB_SUFFIX
 #elif defined (CONFIG_DDR_FIREANT_PCB134)
-#define FIREANT_PCB "pcb134"
+#define FIREANT_PCB "pcb134" PCB_SUFFIX
 #elif defined (CONFIG_DDR_FIREANT_PCB135)
-#define FIREANT_PCB "pcb135"
+#define FIREANT_PCB "pcb135" PCB_SUFFIX
 #else
 #error Unknown board type
 #endif
@@ -100,6 +106,9 @@
 	"rootargs=root=/dev/ram0 rw rootfstype=squashfs\0"		\
 	"setup=setenv bootargs console=${console} ${mtdparts} ${rootargs} ${bootargs_extra}\0" \
 	"spi_image_off=180000\0"					\
+	"mmc_pri=ext4load mmc 0:1 ${fileaddr} /image.itb; run ramboot\0" \
+	"mmc_bak=ext4load mmc 0:1 ${fileaddr} /image.bak; run ramboot\0" \
+	"mmcboot=run mmc_pri; run mmc_bak\0"				\
 	"spiboot=sf probe; mtdparts; run setup; bootm ${spi_image_off}#${pcb}\0" \
 	"spiupdate=sf probe; sf update ${fileaddr} ${spi_image_off} ${filesize}\0" \
 	"ubupdate=sf probe; sf update ${fileaddr} 0 ${filesize}\0"	\
