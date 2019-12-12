@@ -81,8 +81,17 @@
 
 #if defined(CONFIG_MMC_SDHCI)
 #define PCB_SUFFIX "_emmc"
+#define FIREANT_MMC_SUPPORT_ENV						\
+	"mmc_part=uuid_disk=${mmc_guid};"				\
+	"name=Env,size=2MiB;"						\
+	"name=Boot0,size=1536MiB;"					\
+	"name=Boot1,size=1536MiB;"					\
+	"name=Data,size=0\0"						\
+	"mmcpart_write=gpt write mmc 0 ${mmc_part}\0"			\
+	"mmcpart_verify=gpt verify mmc 0 ${mmc_part}\0"
 #else
 #define PCB_SUFFIX ""
+#define FIREANT_MMC_SUPPORT_ENV ""
 #endif
 
 #if defined (CONFIG_DDR_FIREANT_PCB125)
@@ -97,6 +106,7 @@
 
 #define CONFIG_EXTRA_ENV_SETTINGS					\
 	FIREANT_DEFAULT_MTD_ENV						\
+	FIREANT_MMC_SUPPORT_ENV						\
 	"bootargs_extra=earlycon=ns16550a,mmio32,0x600100000 loglevel=4\0" \
 	"bootcmd=run spiboot\0"						\
 	"bootdelay=3\0"							\
