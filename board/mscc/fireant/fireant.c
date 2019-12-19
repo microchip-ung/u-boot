@@ -12,6 +12,7 @@
 #include <debug_uart.h>
 #include <spi.h>
 #include <asm/sections.h>
+#include <env_internal.h>
 
 #include "mscc_fa_regs_devcpu_gcb.h"
 #include "mscc_fa_regs_cpu.h"
@@ -411,3 +412,15 @@ void boot0(void)
 	clrbits_le32(MSCC_CPU_RESET, MSCC_M_CPU_RESET_GIC_RST);
 }
 #endif
+
+// Helper for MMC update (512-byte blocks)
+static int on_filesize(const char *name, const char *value, enum env_op op,
+		       int flags)
+{
+	ulong file_size = simple_strtoul(value, NULL, 16);
+
+	env_set_hex("filesize_512", DIV_ROUND_UP(file_size, 512));
+
+	return 0;
+}
+U_BOOT_ENV_CALLBACK(filesize, on_filesize);

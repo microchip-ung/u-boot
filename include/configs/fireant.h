@@ -82,16 +82,26 @@
 #if defined(CONFIG_MMC_SDHCI)
 #define PCB_SUFFIX "_emmc"
 #define FIREANT_MMC_SUPPORT_ENV						\
+	"mmcaddr=760000000\0"						\
+	"mmc_cur=1\0"							\
+	"mmc_start1=000800\0"						\
+	"mmc_start2=300800\0"						\
+	"mmc_image=new.ext4.gz\0"					\
+	"mmcdlup=dhcp ${mmc_image};unzip ${fileaddr} ${mmcaddr};run mmcupdate${mmc_cur};run mmcboot\0" \
+	"mmcload=ext4load mmc 0:${mmc_cur} ${fileaddr} Image.itb\0"	\
+	"mmcupdate1=mmc write ${mmcaddr} ${mmc_start1} ${filesize_512}\0" \
+	"mmcupdate2=mmc write ${mmcaddr} ${mmc_start2} ${filesize_512}\0" \
+	"mmcboot=run mmcload; setenv root_next root_next=/dev/mmcblk0p${mmc_cur}; run ramboot\0" \
 	"mmc_part=uuid_disk=${mmc_guid};"				\
-	"name=Env,size=2MiB;"						\
-	"name=Boot0,size=1536MiB;"					\
-	"name=Boot1,size=1536MiB;"					\
-	"name=Data,size=0\0"						\
-	"mmcpart_write=gpt write mmc 0 ${mmc_part}\0"			\
-	"mmcpart_verify=gpt verify mmc 0 ${mmc_part}\0"
+	"name=Boot0,size=1024MiB;"					\
+	"name=Boot1,size=1024MiB;"					\
+	"name=Data,size=1536MiB\0"
+#define CONFIG_ENV_CALLBACK_LIST_STATIC "filesize:filesize,"
+#define BOOTCMD_DEFAULT "mmcboot"
 #else
 #define PCB_SUFFIX ""
 #define FIREANT_MMC_SUPPORT_ENV ""
+#define BOOTCMD_DEFAULT "spiboot"
 #endif
 
 #if defined (CONFIG_DDR_FIREANT_PCB125)
@@ -108,17 +118,15 @@
 	FIREANT_DEFAULT_MTD_ENV						\
 	FIREANT_MMC_SUPPORT_ENV						\
 	"bootargs_extra=earlycon=ns16550a,mmio32,0x600100000 loglevel=4\0" \
-	"bootcmd=run spiboot\0"						\
+	"bootcmd=run " BOOTCMD_DEFAULT "\0"				\
 	"bootdelay=3\0"							\
+	"fileaddr=740000000\0"						\
 	"console=ttyS0,115200n8\0"					\
 	"pcb=" FIREANT_PCB "\0"						\
 	"ramboot=run setup; bootm #${pcb}\0"				\
-	"rootargs=root=/dev/ram0 rw rootfstype=squashfs\0"		\
-	"setup=setenv bootargs console=${console} ${mtdparts} ${rootargs} ${bootargs_extra}\0" \
+	"rootargs=root=/dev/ram0 rw rootfstype=squashfs\0" \
+	"setup=setenv bootargs console=${console} ${mtdparts} ${rootargs} ${root_next} ${bootargs_extra}\0" \
 	"spi_image_off=180000\0"					\
-	"mmc_pri=ext4load mmc 0:1 ${fileaddr} /image.itb; run ramboot\0" \
-	"mmc_bak=ext4load mmc 0:1 ${fileaddr} /image.bak; run ramboot\0" \
-	"mmcboot=run mmc_pri; run mmc_bak\0"				\
 	"spiboot=sf probe; mtdparts; run setup; bootm ${spi_image_off}#${pcb}\0" \
 	"spiupdate=sf probe; sf update ${fileaddr} ${spi_image_off} ${filesize}\0" \
 	"ubupdate=sf probe; sf update ${fileaddr} 0 ${filesize}\0"	\
