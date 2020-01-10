@@ -7,6 +7,7 @@
  */
 
 #ifndef USE_HOSTCC
+#include <linux/kconfig.h>
 #include <common.h>
 #include <env.h>
 #include <watchdog.h>
@@ -18,6 +19,7 @@
 #include <rtc.h>
 
 #include <gzip.h>
+#include <linux/xz.h>
 #include <image.h>
 #include <mapmem.h>
 
@@ -475,6 +477,17 @@ int image_decomp(int comp, ulong load, ulong image_start, int type,
 		break;
 	}
 #endif /* CONFIG_LZ4 */
+#ifdef CONFIG_XZ
+	case IH_COMP_XZ: {
+		int in_used = unc_len;
+
+		ret = unxz(
+			(unsigned char *)image_start, image_len, 0, 0,
+			(unsigned char *)load, &in_used, puts);
+		image_len = in_used;
+		break;
+	}
+#endif /* CONFIG_XZ */
 	default:
 		printf("Unimplemented compression type %d\n", comp);
 		return -ENOSYS;
