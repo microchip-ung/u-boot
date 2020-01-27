@@ -138,4 +138,6 @@
 /* Need writeb */
 #define CONFIG_MMC_SDHCI_IO_ACCESSORS
 
+#define CONFIG_OF_BOARD_SETUP	/* Need to inject misc board stuff */
+
 #endif	/* __INCL_INCLUDE_CONFIGS_FIREANT__ */
