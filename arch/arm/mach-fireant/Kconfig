@@ -27,7 +27,7 @@ endchoice
 
 config DDR_FIREANT_CLK_DIV
         int
-	default 6 if DDR_FIREANT_PCB125
+	default 8 if DDR_FIREANT_PCB125
 	default 8 if DDR_FIREANT_PCB134
 	default 5 if DDR_FIREANT_PCB135
 	help
