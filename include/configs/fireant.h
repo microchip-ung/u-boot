@@ -84,18 +84,20 @@
 #define FIREANT_MMC_SUPPORT_ENV						\
 	"mmcaddr=760000000\0"						\
 	"mmc_cur=1\0"							\
-	"mmc_start1=000800\0"						\
-	"mmc_start2=300800\0"						\
+	"mmc_dev=mmc 0\0"						\
 	"mmc_image=new.ext4.gz\0"					\
-	"mmcdlup=dhcp ${mmc_image};unzip ${fileaddr} ${mmcaddr};run mmcupdate${mmc_cur};run mmcboot\0" \
-	"mmcload=ext4load mmc 0:${mmc_cur} ${fileaddr} Image.itb\0"	\
+	"mmcformat=gpt guid ${mmc_dev} mmc_guid; gpt write ${mmc_dev} ${mmc_part}\0" \
+	"mmcgetoffset=part start ${mmc_dev} ${mmc_cur} mmc_start${mmc_cur}\0" \
+	"mmcdlup=run mmcgetoffset;dhcp ${mmc_image};unzip ${fileaddr} ${mmcaddr};" \
+	"run mmcupdate${mmc_cur};run mmcboot\0"				\
+	"mmcload=ext4load ${mmc_dev}:${mmc_cur} ${fileaddr} Image.itb\0" \
 	"mmcupdate1=mmc write ${mmcaddr} ${mmc_start1} ${filesize_512}\0" \
 	"mmcupdate2=mmc write ${mmcaddr} ${mmc_start2} ${filesize_512}\0" \
 	"mmcboot=run mmcload; setenv root_next root_next=/dev/mmcblk0p${mmc_cur}; run ramboot\0" \
 	"mmc_part=uuid_disk=${mmc_guid};"				\
-	"name=Boot0,size=1024MiB;"					\
-	"name=Boot1,size=1024MiB;"					\
-	"name=Data,size=1536MiB\0"
+	"name=Boot0,size=1024MiB,type=linux;"				\
+	"name=Boot1,size=1024MiB,type=linux;"				\
+	"name=Data,size=1536MiB,type=linux\0"
 #define CONFIG_ENV_CALLBACK_LIST_STATIC "filesize:filesize,"
 #define BOOTCMD_DEFAULT "mmcboot"
 #else
