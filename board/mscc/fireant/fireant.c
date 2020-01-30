@@ -282,11 +282,9 @@ int board_init(void)
 	/* CS0 alone on boot master region 0 - SPI NOR flash */
 	writel((u16) ~BIT(0), MSCC_DEVCPU_GCB_SPI_MASTER_SS0_MASK);
 
-#if 0
         /* LED setup */
 	if (IS_ENABLED(CONFIG_LED))
 		led_default_state();
-#endif
 
 	return 0;
 }
