@@ -74,16 +74,16 @@
 	"loadaddr=0x81000000\0"						\
 	"spi_image_off=0x00100000\0"					\
 	"console=ttyS0,115200\0"					\
-	"setup=setenv bootargs console=${console} ${mtdparts}"		\
+	"setup=setenv bootargs console=${console} ${mtdparts} "		\
 	"${bootargs_extra}\0"						\
         "ramboot=run setup; bootm #${pcb}\0"                            \
 	"netboot=dhcp; run ramboot\0"					\
-	"spiboot=sf probe; sf read ${loadaddr} ${spi_image_off}"	\
+	"spiboot=sf probe; sf read ${loadaddr} ${spi_image_off} "	\
 	"0x600000; run ramboot\0"					\
 	"ubootfile=u-boot.bin\0"					\
 	"update=sf probe;mtdparts;dhcp ${loadaddr} ${ubootfile};"	\
 	"sf erase UBoot 0x100000;"					\
-	"sf write ${loadaddr} UBoot  ${filesize}\0"			\
+	"sf write ${loadaddr} UBoot ${filesize}\0"			\
 	"bootcmd=run spiboot\0"						\
 	""
 
@@ -92,5 +92,7 @@
 /* Env (pcb) is setup by board code */
 #define CONFIG_BOARD_LATE_INIT
 #define CONFIG_ENV_VARS_UBOOT_RUNTIME_CONFIG
+
+#define CONFIG_OF_BOARD_SETUP   /* Need to inject misc board stuff */
 
 #endif				/* __VCOREIII_H */
