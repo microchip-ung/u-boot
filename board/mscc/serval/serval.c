@@ -14,13 +14,6 @@ enum {
 	BOARD_TYPE_PCB105,
 };
 
-void board_debug_uart_init(void)
-{
-	/* too early for the pinctrl driver, so configure the UART pins here */
-	mscc_gpio_set_alternate(26, 1);
-	mscc_gpio_set_alternate(27, 1);
-}
-
 int board_early_init_r(void)
 {
 	/* Prepare SPI controller to be used in master mode */
