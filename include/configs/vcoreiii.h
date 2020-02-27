@@ -72,18 +72,20 @@
 #define CONFIG_EXTRA_ENV_SETTINGS					\
 	VCOREIII_DEFAULT_MTD_ENV					\
 	"loadaddr=0x81000000\0"						\
-	"spi_image_off=0x00100000\0"					\
+	"spi_image_off=0180000\0"					\
+	"spi_image_len=1000000\0"					\
 	"console=ttyS0,115200\0"					\
 	"setup=setenv bootargs console=${console} ${mtdparts} "		\
 	"${bootargs_extra}\0"						\
         "ramboot=run setup; bootm #${pcb}\0"                            \
 	"netboot=dhcp; run ramboot\0"					\
+	"spiupdate=sf probe; sf update ${loadaddr} ${spi_image_off} "	\
+	"${filesize}\0"							\
 	"spiboot=sf probe; sf read ${loadaddr} ${spi_image_off} "	\
-	"0x600000; run ramboot\0"					\
+	"${spi_image_len}; run ramboot\0"				\
 	"ubootfile=u-boot.bin\0"					\
 	"update=sf probe;mtdparts;dhcp ${loadaddr} ${ubootfile};"	\
-	"sf erase UBoot 0x100000;"					\
-	"sf write ${loadaddr} UBoot ${filesize}\0"			\
+	"sf update ${loadaddr} UBoot ${filesize}\0"			\
 	"bootcmd=run spiboot\0"						\
 	""
 
