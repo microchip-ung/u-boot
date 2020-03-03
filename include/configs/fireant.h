@@ -81,7 +81,7 @@
 
 #if defined(CONFIG_MMC_SDHCI)
 #define PCB_SUFFIX "_emmc"
-#define FIREANT_MMC_SUPPORT_ENV						\
+#define FIREANT_MTD_SUPPORT_ENV						\
 	"mmcaddr=760000000\0"						\
 	"mmc_cur=1\0"							\
 	"mmc_dev=mmc 0\0"						\
@@ -89,11 +89,11 @@
 	"mmcformat=gpt guid ${mmc_dev} mmc_guid; gpt write ${mmc_dev} ${mmc_part}\0" \
 	"mmcgetoffset=part start ${mmc_dev} ${mmc_cur} mmc_start${mmc_cur}\0" \
 	"mmcdlup=run mmcgetoffset;dhcp ${mmc_image};unzip ${fileaddr} ${mmcaddr};" \
-	"run mmcupdate${mmc_cur};run mmcboot\0"				\
+	"run mmcupdate${mmc_cur}\0"					\
 	"mmcload=ext4load ${mmc_dev}:${mmc_cur} ${fileaddr} Image.itb\0" \
 	"mmcupdate1=mmc write ${mmcaddr} ${mmc_start1} ${filesize_512}\0" \
 	"mmcupdate2=mmc write ${mmcaddr} ${mmc_start2} ${filesize_512}\0" \
-	"mmcboot=run mmcload; setenv root_next root_next=/dev/mmcblk0p${mmc_cur}; run ramboot\0" \
+	"mmcboot=run mmcload; setenv mtdroot root_next=/dev/mmcblk0p${mmc_cur}; run ramboot\0" \
 	"mmc_part=uuid_disk=${mmc_guid};"				\
 	"name=Boot0,size=1024MiB,type=linux;"				\
 	"name=Boot1,size=1024MiB,type=linux;"				\
@@ -102,8 +102,19 @@
 #define BOOTCMD_DEFAULT "mmcboot"
 #else
 #define PCB_SUFFIX ""
-#define FIREANT_MMC_SUPPORT_ENV ""
-#define BOOTCMD_DEFAULT "spiboot"
+#define FIREANT_MTD_SUPPORT_ENV						\
+	"nand_cur=0\0"							\
+	"nand_image=lpovlsen/new.ubifs\0"				\
+	"nand_mtdroot=root=ubi0:rootfs ro rootfstype=ubifs\0"		\
+	"nanddlup=dhcp ${nand_image};run nandupdate\0"			\
+	"nandupdate=sf probe;mtd erase Boot${nand_cur};ubi part Boot${nand_cur}" \
+	";ubi create rootfs - static;ubi write ${fileaddr} rootfs ${filesize}\0" \
+	"nandload=sf probe;ubi part Boot${nand_cur};ubifsmount ubi0:rootfs" \
+	";ubifsload - /Image.itb\0"					\
+	"nandboot=run nandload"						\
+	";setenv mtdroot ubi.mtd=Boot${nand_cur},2048 ${nand_mtdroot}"	\
+	";run ramboot\0"
+#define BOOTCMD_DEFAULT "nandboot"
 #endif
 
 #if defined (CONFIG_DDR_FIREANT_PCB125)
@@ -118,7 +129,7 @@
 
 #define CONFIG_EXTRA_ENV_SETTINGS					\
 	FIREANT_DEFAULT_MTD_ENV						\
-	FIREANT_MMC_SUPPORT_ENV						\
+	FIREANT_MTD_SUPPORT_ENV						\
 	"bootargs_extra=earlycon=ns16550a,mmio32,0x600100000 loglevel=4\0" \
 	"bootcmd=run " BOOTCMD_DEFAULT "\0"				\
 	"bootdelay=3\0"							\
@@ -127,7 +138,7 @@
 	"pcb=" FIREANT_PCB "\0"						\
 	"ramboot=run setup; bootm #${pcb}\0"				\
 	"rootargs=root=/dev/ram0 rw rootfstype=squashfs\0" \
-	"setup=setenv bootargs console=${console} ${mtdparts} ${rootargs} ${root_next} ${bootargs_extra}\0" \
+	"setup=setenv bootargs console=${console} ${mtdparts} ${rootargs} ${mtdroot} ${bootargs_extra}\0" \
 	"spi_image_off=180000\0"					\
 	"spiboot=sf probe; mtdparts; run setup; bootm ${spi_image_off}#${pcb}\0" \
 	"spiupdate=sf probe; sf update ${fileaddr} ${spi_image_off} ${filesize}\0" \
