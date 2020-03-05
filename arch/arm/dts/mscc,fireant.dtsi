@@ -114,7 +114,7 @@
 			bus-num = <0>;
 			reg-io-width = <4>;
 			reg-shift = <2>;
-			spi-max-frequency = <18000000>; /* max clock */
+			spi-max-frequency = <50000000>; /* max clock 50Mhz */
 			clocks = <&ahb_clk>;
 
                         status = "disabled";
