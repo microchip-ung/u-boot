@@ -108,7 +108,7 @@
 	"nand_mtdroot=root=ubi0:rootfs ro rootfstype=ubifs\0"		\
 	"nanddlup=dhcp ${nand_image};run nandupdate\0"			\
 	"nandupdate=sf probe;mtd erase Boot${nand_cur};ubi part Boot${nand_cur}" \
-	";ubi create rootfs - static;ubi write ${fileaddr} rootfs ${filesize}\0" \
+	";ubi create rootfs -;ubi write ${fileaddr} rootfs ${filesize}\0" \
 	"nandload=sf probe;ubi part Boot${nand_cur};ubifsmount ubi0:rootfs" \
 	";ubifsload - /Image.itb\0"					\
 	"nandboot=run nandload"						\
