@@ -137,11 +137,17 @@
 	"console=ttyS0,115200n8\0"					\
 	"pcb=" FIREANT_PCB "\0"						\
 	"ramboot=run setup; bootm #${pcb}\0"				\
-	"rootargs=root=/dev/ram0 rw rootfstype=squashfs\0" \
-	"setup=setenv bootargs console=${console} ${mtdparts} ${rootargs} ${mtdroot} ${bootargs_extra}\0" \
+	"rootargs=root=/dev/ram0 rw rootfstype=squashfs\0"		\
+	"setup=setenv bootargs console=${console} ${mtdparts}"		\
+	" ${rootargs} ${mtdroot} ${bootargs_extra}\0"			\
 	"spi_image_off=180000\0"					\
-	"spiboot=sf probe; mtdparts; run setup; bootm ${spi_image_off}#${pcb}\0" \
+	"spiboot=sf probe;run setup;mtd read linux ${fileaddr}"		\
+	";bootm #${pcb}\0"						\
 	"spiupdate=sf probe; sf update ${fileaddr} ${spi_image_off} ${filesize}\0" \
+	"nor_parts=spi0.0:1m(UBoot),256k(Env),256k(Env.bk),"		\
+	"20m(linux),20m(linux.bk),32m(rootfs_data)\0"			\
+	"nor_only=env set mtdparts mtdparts=${nor_parts}"		\
+	";env set bootcmd run spiboot\0"				\
 	"ubupdate=sf probe; sf update ${fileaddr} 0 ${filesize}\0"	\
 	"ramboot=run setup; bootm #${pcb}\0"				\
 	"bootdelay=3\0"
