@@ -112,10 +112,10 @@
 	";ubi create rootfs -;ubi write ${fileaddr} rootfs ${filesize}\0" \
 	"nandload=sf probe;ubi part Boot${nand_cur};ubifsmount ubi0:rootfs" \
 	";ubifsload - /Image.itb\0"					\
-	"nandboot=run nandload"						\
+	"nand_boot=run nandload"					\
 	";setenv mtdroot ubi.mtd=Boot${nand_cur},2048 ${nand_mtdroot}"	\
 	";run ramboot\0"
-#define BOOTCMD_DEFAULT "nandboot"
+#define BOOTCMD_DEFAULT "nand_boot"
 #endif
 
 #if defined (CONFIG_DDR_FIREANT_PCB125)
@@ -142,7 +142,7 @@
 	"setup=setenv bootargs console=${console} ${mtdparts}"		\
 	" ${rootargs} ${mtdroot} ${bootargs_extra}\0"			\
 	"nor_image_off=180000\0"					\
-	"norboot=sf probe;run setup;mtd read linux ${fileaddr}"		\
+	"nor_boot=sf probe;run setup;mtd read linux ${fileaddr}"	\
 	";bootm #${pcb}\0"						\
 	"nor_image=new.itb\0"						\
 	"nor_dlup=dhcp ${nor_image}; run nor_update\0"			\
@@ -150,7 +150,7 @@
 	"nor_parts=spi0.0:1m(UBoot),256k(Env),256k(Env.bk),"		\
 	"20m(linux),20m(linux.bk),32m(rootfs_data)\0"			\
 	"nor_only=env set mtdparts mtdparts=${nor_parts}"		\
-	";env set bootcmd run norboot;env save\0"			\
+	";env set bootcmd run nor_boot;env save\0"			\
 	"ubupdate=sf probe; sf update ${fileaddr} 0 ${filesize}\0"	\
 	"ramboot=run setup; bootm #${pcb}\0"				\
 	"bootdelay=3\0"
