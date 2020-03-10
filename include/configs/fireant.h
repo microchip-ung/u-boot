@@ -142,8 +142,9 @@
 	"setup=setenv bootargs console=${console} ${mtdparts}"		\
 	" ${rootargs} ${mtdroot} ${bootargs_extra}\0"			\
 	"nor_image_off=180000\0"					\
-	"nor_boot=sf probe;run setup;mtd read linux ${fileaddr}"	\
-	";bootm #${pcb}\0"						\
+        "nor_boot=sf probe"                                             \
+	"; mtd read linux ${loadaddr}; run ramboot"                     \
+	"; mtd read linux.bk ${loadaddr}; run ramboot\0"                \
 	"nor_image=new.itb\0"						\
 	"nor_dlup=dhcp ${nor_image}; run nor_update\0"			\
 	"nor_update=sf probe; sf update ${fileaddr} ${nor_image_off} ${filesize}\0" \
