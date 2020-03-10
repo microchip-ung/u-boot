@@ -94,13 +94,13 @@
 	"mmcload=ext4load ${mmc_dev}:${mmc_cur} ${fileaddr} Image.itb\0" \
 	"mmcupdate1=mmc write ${mmcaddr} ${mmc_start1} ${filesize_512}\0" \
 	"mmcupdate2=mmc write ${mmcaddr} ${mmc_start2} ${filesize_512}\0" \
-	"mmcboot=run mmcload; setenv mtdroot root_next=/dev/mmcblk0p${mmc_cur}; run ramboot\0" \
+	"mmc_boot=run mmcload; setenv mtdroot root_next=/dev/mmcblk0p${mmc_cur}; run ramboot\0" \
 	"mmc_part=uuid_disk=${mmc_guid};"				\
 	"name=Boot0,size=1024MiB,type=linux;"				\
 	"name=Boot1,size=1024MiB,type=linux;"				\
 	"name=Data,size=1536MiB,type=linux\0"
 #define CONFIG_ENV_CALLBACK_LIST_STATIC "filesize:filesize,"
-#define BOOTCMD_DEFAULT "mmcboot"
+#define BOOTCMD_DEFAULT "mmc_boot"
 #else
 #define PCB_SUFFIX ""
 #define FIREANT_MTD_SUPPORT_ENV						\
