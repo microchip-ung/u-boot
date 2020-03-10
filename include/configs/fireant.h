@@ -91,7 +91,7 @@
 	"mmcgetoffset=part start ${mmc_dev} ${mmc_cur} mmc_start${mmc_cur}\0" \
 	"mmc_dlup=run mmcgetoffset;dhcp ${mmc_image};unzip ${fileaddr} ${mmcaddr};" \
 	"run mmcupdate${mmc_cur}\0"					\
-	"mmcload=ext4load ${mmc_dev}:${mmc_cur} ${fileaddr} Image.itb\0" \
+	"mmcload=ext4load ${mmc_dev}:${mmc_cur} ${loadaddr} Image.itb\0" \
 	"mmcupdate1=mmc write ${mmcaddr} ${mmc_start1} ${filesize_512}\0" \
 	"mmcupdate2=mmc write ${mmcaddr} ${mmc_start2} ${filesize_512}\0" \
 	"mmc_boot=run mmcload; setenv mtdroot root_next=/dev/mmcblk0p${mmc_cur}; run ramboot\0" \
@@ -134,7 +134,7 @@
 	"bootargs_extra=earlycon=ns16550a,mmio32,0x600100000 loglevel=4\0" \
 	"bootcmd=run " BOOTCMD_DEFAULT "\0"				\
 	"bootdelay=3\0"							\
-	"fileaddr=740000000\0"						\
+	"loadaddr=740000000\0"						\
 	"console=ttyS0,115200n8\0"					\
 	"pcb=" FIREANT_PCB "\0"						\
 	"ramboot=run setup; bootm #${pcb}\0"				\
