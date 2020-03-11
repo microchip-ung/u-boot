@@ -72,21 +72,21 @@
 #define CONFIG_EXTRA_ENV_SETTINGS					\
 	VCOREIII_DEFAULT_MTD_ENV					\
 	"loadaddr=0x81000000\0"						\
-	"spi_image_off=0180000\0"					\
-	"spi_image_len=1000000\0"					\
+	"nor_image_off=0180000\0"					\
 	"console=ttyS0,115200\0"					\
 	"setup=setenv bootargs console=${console} ${mtdparts} "		\
 	"${bootargs_extra}\0"						\
         "ramboot=run setup; bootm #${pcb}\0"                            \
 	"netboot=dhcp; run ramboot\0"					\
-	"spiupdate=sf probe; sf update ${loadaddr} ${spi_image_off} "	\
-	"${filesize}\0"							\
-	"spiboot=sf probe; sf read ${loadaddr} ${spi_image_off} "	\
-	"${spi_image_len}; run ramboot\0"				\
-	"ubootfile=u-boot.bin\0"					\
-	"update=sf probe;mtdparts;dhcp ${loadaddr} ${ubootfile};"	\
-	"sf update ${loadaddr} UBoot ${filesize}\0"			\
-	"bootcmd=run spiboot\0"						\
+	"nor_image=new.itb\0"						\
+	"nor_dlup=dhcp ${nor_image}; run nor_update\0"			\
+	"nor_update=sf probe; sf update ${fileaddr} ${nor_image_off}"	\
+	" ${filesize}\0"						\
+	"nor_boot=sf probe"						\
+	"; mtd read linux ${loadaddr}; run ramboot"			\
+	"; mtd read linux.bk ${loadaddr}; run ramboot\0"		\
+	"ubupdate=sf probe;sf update ${fileaddr} UBoot ${filesize}\0"	\
+	"bootcmd=run nor_boot\0"					\
 	""
 
 #define CONFIG_ENV_FLAGS_LIST_STATIC "pcb:sc,pcb_rev:do"
