@@ -4,7 +4,7 @@
  */
 
 /dts-v1/;
-#include "mscc,fireant_pcb134.dtsi"
+#include "mscc,fireant_pcb135.dtsi"
 
 / {
 	model = "FireAnt PCB135/eMMC Reference Board";
