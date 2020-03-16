@@ -676,8 +676,13 @@ static int fireant_start(struct udevice *dev)
 	}
 
 	for (i = 0; i < MAX_PORT; i++)
-		if (priv->ports[i].active)
-			printf("Port %2d: %s\n", i, has_link(priv, i) ? "Up" : "Down");
+		if (priv->ports[i].active) {
+			if (i == NPI_PORT)
+				printf("NPI Port: ");
+			else
+				printf("Port %3d: ", i);
+			printf("%s\n", has_link(priv, i) ? "Up" : "Down");
+		}
 
 	return 0;
 }

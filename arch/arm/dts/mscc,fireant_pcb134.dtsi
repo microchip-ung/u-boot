@@ -28,22 +28,6 @@
 	pinctrl-0 = <&sgpio2_pins>;
 	pinctrl-names = "default";
 	ethernet-ports {
-		port0: port@12 {
-			reg = <12>;
-			phys = <IF_SGMII_CISCO FA_SERDES_TYPE_10G 0>; // type serdes serdes#
-		};
-		port1: port@13 {
-			reg = <13>;
-			phys = <IF_SGMII_CISCO FA_SERDES_TYPE_10G 1>; // type serdes serdes#
-		};
-		port2: port@14 {
-			reg = <14>;
-			phys = <IF_SGMII_CISCO FA_SERDES_TYPE_10G 2>; // type serdes serdes#
-		};
-		port3: port@15 {
-			reg = <15>;
-			phys = <IF_SGMII_CISCO FA_SERDES_TYPE_10G 3>; // type serdes serdes#
-		};
 		port4: port@64 {
 			reg = <64>;
 			phy-handle = <&phy0>;
