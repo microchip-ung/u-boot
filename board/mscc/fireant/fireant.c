@@ -422,3 +422,31 @@ static int on_filesize(const char *name, const char *value, enum env_op op,
 	return 0;
 }
 U_BOOT_ENV_CALLBACK(filesize, on_filesize);
+
+// Helper for MMC backup image
+static int on_mmc_cur(const char *name, const char *value, enum env_op op,
+		      int flags)
+{
+	ulong mmc_cur = simple_strtoul(value, NULL, 16);
+
+	debug("%s is %s\n", name, value);
+
+	env_set_ulong("mmc_bak", mmc_cur == 1 ? 2 : 1);
+
+	return 0;
+}
+U_BOOT_ENV_CALLBACK(mmc_cur, on_mmc_cur);
+
+// Helper for NAND backup image
+static int on_nand_cur(const char *name, const char *value, enum env_op op,
+		      int flags)
+{
+	ulong nand_cur = simple_strtoul(value, NULL, 16);
+
+	debug("%s is %s\n", name, value);
+
+	env_set_ulong("nand_bak", nand_cur == 0 ? 1 : 0);
+
+	return 0;
+}
+U_BOOT_ENV_CALLBACK(nand_cur, on_nand_cur);
