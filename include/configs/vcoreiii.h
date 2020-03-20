@@ -71,20 +71,19 @@
 
 #define CONFIG_EXTRA_ENV_SETTINGS					\
 	VCOREIII_DEFAULT_MTD_ENV					\
-	"loadaddr=0x81000000\0"						\
-	"nor_image_off=0180000\0"					\
+	"loadaddr=81000000\0"						\
 	"console=ttyS0,115200\0"					\
-	"setup=setenv bootargs console=${console} ${mtdparts} "		\
-	"${bootargs_extra}\0"						\
+	"setup=setenv bootargs console=${console} ${mtdparts}"		\
+	" fis_act=${active} ${bootargs_extra}\0"			\
         "ramboot=run setup; bootm #${pcb}\0"                            \
 	"netboot=dhcp; run ramboot\0"					\
 	"nor_image=new.itb\0"						\
 	"nor_dlup=dhcp ${nor_image}; run nor_update\0"			\
-	"nor_update=sf probe; sf update ${fileaddr} ${nor_image_off}"	\
-	" ${filesize}\0"						\
-	"nor_boot=sf probe"						\
-	"; mtd read linux ${loadaddr}; run ramboot"			\
-	"; mtd read linux.bk ${loadaddr}; run ramboot\0"		\
+	"nor_update=sf probe;sf update ${fileaddr} linux ${filesize}\0" \
+        "nor_boot=sf probe"                                             \
+	"; env set active linux; run nor_tryboot"                       \
+	"; env set active linux.bk; run nor_tryboot\0"                  \
+	"nor_tryboot=mtd read ${active} ${loadaddr}; run ramboot\0"     \
 	"ubupdate=sf probe;sf update ${fileaddr} UBoot ${filesize}\0"	\
 	"bootcmd=run nor_boot\0"					\
 	""
