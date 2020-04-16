@@ -172,4 +172,7 @@
 
 #define CONFIG_OF_BOARD_SETUP	/* Need to inject misc board stuff */
 
+#define CONFIG_SYS_BOOTMAPSZ	SZ_64M	/* Initial map for Linux*/
+#define CONFIG_SYS_BOOTM_LEN	SZ_64M	/* Increase max gunzip size */
+
 #endif	/* __INCL_INCLUDE_CONFIGS_FIREANT__ */
