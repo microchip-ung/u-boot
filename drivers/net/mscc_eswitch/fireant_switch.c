@@ -112,7 +112,6 @@ enum fireant_ctrl_regs {
 #define  QSYS_CAL_CTRL_CAL_MODE_MASK             GENMASK(14,11)
 #define ASM_PORT_CFG(base, ri)            SWITCHREG(base, 0x2107 + (ri))
 #define  ASM_PORT_CFG_PAD_ENA		         BIT(6)
-#define  ASM_PORT_CFG_FRM_AGING_DIS              BIT(7)
 #define  ASM_PORT_CFG_NO_PREAMBLE_ENA            BIT(9)
 #define  ASM_PORT_CFG_INJ_FORMAT_CFG(x)          (GENMASK(3,2) & ((x) << 2))
 #define QS_INJ_GRP_CFG(base, ri)          SWITCHREG(base, 0x9 + (ri))
@@ -169,6 +168,7 @@ enum fireant_ctrl_regs {
 #define  LRN_MAC_ACCESS_CFG2_MAC_ENTRY_CPU_QU(x)   (GENMASK(26,24) & ((x) << 24))
 #define LRN_SCAN_NEXT_CFG(base)           SWITCHREG(base, 0x5)
 #define  LRN_SCAN_NEXT_CFG_UNTIL_FOUND_ENA         BIT(10)
+#define  LRN_SCAN_NEXT_CFG_IGNORE_LOCKED_ENA	   BIT(7)
 #define HSCH_RESET_CFG(base)              SWITCHREG(base, 0x9e92)
 #define PORT_CONF_DEV5G_MODES(base)       SWITCHREG(base, 0x0)
 #define  PORT_CONF_DEV5G_MODES_P64_SGMII           BIT(12)
@@ -413,9 +413,8 @@ static void fireant_cpu_capture_setup(struct fireant_private *priv)
 {
 	debug("%s\n", __FUNCTION__);
 
-	/* ASM CPU port: Disable aging, No preamble/IFH, enable padding */
-	writel(ASM_PORT_CFG_FRM_AGING_DIS |
-	       ASM_PORT_CFG_PAD_ENA |
+	/* ASM CPU port: No preamble/IFH, enable padding */
+	writel(ASM_PORT_CFG_PAD_ENA |
 	       ASM_PORT_CFG_NO_PREAMBLE_ENA |
 	       ASM_PORT_CFG_INJ_FORMAT_CFG(CONFIG_IFH_FMT),
 	       ASM_PORT_CFG(priv->regs[ASM], CPU_PORT));
@@ -564,7 +563,7 @@ static int fireant_mac_table_add(struct fireant_private *priv,
 	       LRN_MAC_ACCESS_CFG2_MAC_ENTRY_CPU_COPY |
 	       LRN_MAC_ACCESS_CFG2_MAC_ENTRY_CPU_QU(0) |
 	       LRN_MAC_ACCESS_CFG2_MAC_ENTRY_VLD |
-	       0 /*LRN_MAC_ACCESS_CFG2_MAC_ENTRY_LOCKED*/,
+	       LRN_MAC_ACCESS_CFG2_MAC_ENTRY_LOCKED,
 	       LRN_MAC_ACCESS_CFG2(priv->regs[LRN]));
 
 	writel(LRN_COMMON_ACCESS_CTRL_MAC_TABLE_ACCESS_SHOT,
@@ -590,7 +589,8 @@ static int fireant_mac_table_getnext(struct fireant_private *priv,
 
 	mac_table_write_entry(priv, mac, *pvid);
 
-	writel(LRN_SCAN_NEXT_CFG_UNTIL_FOUND_ENA,
+	writel(LRN_SCAN_NEXT_CFG_UNTIL_FOUND_ENA |
+	       LRN_SCAN_NEXT_CFG_IGNORE_LOCKED_ENA,
 	       LRN_SCAN_NEXT_CFG(priv->regs[LRN]));
 
 	writel(LRN_COMMON_ACCESS_CTRL_CPU_ACCESS_CMD(6) |
