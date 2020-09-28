@@ -108,7 +108,7 @@ static inline u32 fireant_sdhci_readl(struct sdhci_host *host, int reg)
 {
 	u32 val = readl(host->ioaddr + reg);
 	if (reg == SDHCI_INT_STATUS && (val & SDHCI_INT_ERROR)) {
-		printf("Error: INT_STATUS = %08x\n", val);
+		printf("eMMC: INT_STATUS = %08x\n", val);
 	}
 	return val;
 }
