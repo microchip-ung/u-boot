@@ -61,6 +61,10 @@ struct mm_region *mem_map = fa_mem_map;
 
 void reset_cpu(ulong ignore)
 {
+	/* Make sure the core is UN-protected from reset */
+	clrbits_le32(MSCC_CPU_RESET_PROT_STAT,
+		     MSCC_M_CPU_RESET_PROT_STAT_SYS_RST_PROT_VCORE);
+
 	writel(MSCC_M_DEVCPU_GCB_SOFT_RST_SOFT_CHIP_RST, MSCC_DEVCPU_GCB_SOFT_RST);
 }
 

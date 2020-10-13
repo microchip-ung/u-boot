@@ -21,6 +21,9 @@
 #include "mscc_xfer.h"
 #include "mscc_miim.h"
 
+#include "mscc_fa_regs_cpu.h"
+#include "mscc_fa_regs_devcpu_gcb.h"
+
 #include <dt-bindings/mscc/fireant_data.h>
 
 #if defined(CONFIG_DDR_FIREANT_PCB134)
@@ -229,11 +232,11 @@ struct fireant_phy_port {
 	struct mii_dev *bus;
 	u8 phy_addr;
 	u32 serdes_args[SERDES_ARG_MAX];
+	struct phy_device *phy;
 };
 
 struct fireant_private {
 	void __iomem *regs[REGS_NAMES_COUNT];
-	bool initialized;
 	struct mii_dev *bus[FIREANT_MIIM_BUS_COUNT];
 	struct fireant_phy_port ports[MAX_PORT];
 };
@@ -645,9 +648,6 @@ static int fireant_initialize(struct fireant_private *priv)
 
 	fireant_cpu_capture_setup(priv);
 
-	/* Up & running */
-	priv->initialized = true;
-
 	return 0;
 }
 
@@ -660,23 +660,33 @@ static int fireant_start(struct udevice *dev)
 
 	debug("%s\n", __FUNCTION__);
 
-	if (!priv->initialized) {
-		ret = fireant_initialize(priv);
-		if (ret)
-			return ret;
+	ret = fireant_initialize(priv);
+	if (ret)
+		return ret;
 
-		/* Set MAC address tables entries for CPU redirection */
-		ret = fireant_mac_table_add(priv, mac, PGID_BROADCAST);
-		if (ret)
-			return ret;
+	/* Set MAC address tables entries for CPU redirection */
+	ret = fireant_mac_table_add(priv, mac, PGID_BROADCAST);
+	if (ret)
+		return ret;
 
-		ret = fireant_mac_table_add(priv, pdata->enetaddr, PGID_HOST);
-		if (ret)
-			return ret;
-	}
+	ret = fireant_mac_table_add(priv, pdata->enetaddr, PGID_HOST);
+	if (ret)
+		return ret;
 
 	for (i = 0; i < MAX_PORT; i++)
 		if (priv->ports[i].active) {
+			struct phy_device *phy = priv->ports[i].phy;
+
+			if (phy) {
+				/* Start up the PHY */
+				ret = phy_startup(phy);
+				if (ret) {
+					printf("Could not initialize PHY %s\n",
+					       phy->dev->name);
+					return ret;
+				}
+			}
+
 			if (i == NPI_PORT)
 				printf("NPI Port: ");
 			else
@@ -689,7 +699,24 @@ static int fireant_start(struct udevice *dev)
 
 static void fireant_stop(struct udevice *dev)
 {
+	struct fireant_private *priv = dev_get_priv(dev);
+	int i;
+
 	debug("%s\n", __FUNCTION__);
+
+	for (i = 0; i < MAX_PORT; i++) {
+		struct phy_device *phy = priv->ports[i].phy;
+
+		if (phy)
+			phy_shutdown(phy);
+	}
+
+        /* Make sure the core is PROTECTED from reset */
+	setbits_le32(MSCC_CPU_RESET_PROT_STAT,
+		     MSCC_M_CPU_RESET_PROT_STAT_SYS_RST_PROT_VCORE);
+
+	/* Reset switch core */
+	writel(MSCC_M_DEVCPU_GCB_SOFT_RST_SOFT_CHIP_RST, MSCC_DEVCPU_GCB_SOFT_RST);
 }
 
 static int fireant_send(struct udevice *dev, void *packet, int length)
@@ -698,7 +725,7 @@ static int fireant_send(struct udevice *dev, void *packet, int length)
 	u32 *ifh;
 	size_t ifh_len;
 
-	debug("%s: %d bytes\n", __FUNCTION__, length);
+	//debug("%s: %d bytes\n", __FUNCTION__, length);
 	hexdump(packet, length);
 
 	if (CONFIG_IFH_FMT > IFH_FMT_NONE) {
@@ -731,7 +758,7 @@ static int fireant_recv(struct udevice *dev, int flags, uchar **packetp)
 	if (byte_cnt > 0) {
 		if (byte_cnt >= ETH_FCS_LEN) {
 			byte_cnt -= ETH_FCS_LEN;
-			debug("%s: Got %d bytes\n", __FUNCTION__, byte_cnt);
+			//debug("%s: Got %d bytes\n", __FUNCTION__, byte_cnt);
 			hexdump(*packetp, byte_cnt);
 		} else {
 			debug("%s: Got undersized frame = %d bytes\n",
@@ -782,7 +809,6 @@ static int fireant_probe(struct udevice *dev)
 	struct mii_dev *bus;
 	struct ofnode_phandle_args phandle;
 	u32 serdes_args[SERDES_ARG_MAX];
-	struct phy_device *phy;
 
 	if (!priv)
 		return -EINVAL;
@@ -861,6 +887,8 @@ static int fireant_probe(struct udevice *dev)
 	}
 
 	for (i = 0; i < MAX_PORT; i++) {
+		struct phy_device *phy;
+
 		if (!priv->ports[i].bus)
 			continue;
 
@@ -871,6 +899,7 @@ static int fireant_probe(struct udevice *dev)
 				  PHY_INTERFACE_MODE_NONE);
 		if (phy) {
 			debug("%s: PHY %s %s\n", __FUNCTION__, phy->bus->name, phy->drv->name);
+			priv->ports[i].phy = phy;
 			board_phy_config(phy);
 		} else
 			debug("%s: No driver\n", __FUNCTION__);
