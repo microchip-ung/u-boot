@@ -46,7 +46,7 @@ inline void barrier()
 static inline u32 reg_read(void * addr)
 {
 	u32 val = readl(addr);
-#if defined(DEBUG)
+#if defined(READ_DEBUG)
 	printch('R');
 	printhex2(((u64)addr) >> 32);
 	printhex8((ulong) addr);
@@ -61,7 +61,7 @@ static inline void reg_write(u32 val, void * addr)
 {
 	writel(val, addr);
 	dmb();
-#if defined(DEBUG)
+#if defined(WRITE_DEBUG)
 	printch('W');
 	printhex2(((u64)addr) >> 32);
 	printhex8((ulong) addr);

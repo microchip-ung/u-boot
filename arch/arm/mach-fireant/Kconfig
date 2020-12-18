@@ -1,17 +1,4 @@
 choice
-	prompt "FireAnt Emulation support"
-	default TARGET_FIREANT_REAL
-	depends on TARGET_FIREANT
-
-config TARGET_FIREANT_REAL
-	bool "FireAnt raw metal"
-
-config TARGET_FIREANT_VELOCE
-	bool "FireAnt on Veloce"
-
-endchoice
-
-choice
 	prompt "FireAnt DDR type"
 
 config DDR_FIREANT_PCB125
@@ -24,6 +11,10 @@ config DDR_FIREANT_PCB135
 	bool "FireAnt Reference Board PCB135"
 
 endchoice
+
+config SYS_SDRAM_SIZE
+        hex "Size of SDRAM"
+	default 0x80000000
 
 config DDR_FIREANT_CLK_DIV
         int
@@ -41,6 +32,21 @@ config DDR_FIREANT_CLK_DIV
 		16: 156.25MHz
 		20: 125MHz"
 
+config DDR_FIREANT_16BIT
+	bool "Enable 16 bit DDR interfaces"
+	default n
+	help
+	 This forces a 16bit DDR interface. This option is provided
+	 only for test purposes with the normal DDR types used. When
+	 used with proper DDR configuration files for real 16bit
+	 devices, this option should be disabled. When used, the DDR
+	 memory size must typically be reduced to half the actuak
+	 size. This option also forces disabling of ECC.
+
 config FIREANT_SYMREG
 	bool "Enable symbolic register access"
+	default y
+
+config TARGET_FIREANT_REAL
+	bool "FireAnt raw metal"
 	default y

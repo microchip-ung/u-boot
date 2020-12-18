@@ -109,7 +109,7 @@
 #define params_tCK_min 1200
 #define params_tRTPc 7
 #define params_dfi_clk_period 1.6
-#define params_dq_bits_used x40
+#define params_dq_bits_used 40
 #define params_tZQinitc 534
 #define params_tXSDLLc 512
 #define params_tCPDEDc 1

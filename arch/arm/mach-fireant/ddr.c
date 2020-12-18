@@ -2,6 +2,10 @@
 /*
  * Copyright (c) 2019 Microsemi Corporation
  */
+//#define READ_DEBUG
+//#define WRITE_DEBUG
+//#define READ_STATUS_REGISTERS
+
 #include <common.h>
 #include <asm/io.h>
 #include <debug_uart.h>
@@ -34,12 +38,19 @@ inline static void config_ddr34_memory_controller_reg(void);
 #undef  params_ecc_mode
 #define params_ecc_mode 4
 
+/* Enforce 16-bit mode if configured */
+#if defined(CONFIG_DDR_FIREANT_16BIT)
+#undef params_ecc_mode
+#undef params_dq_bits_used
+#define params_ecc_mode		0
+#define params_dq_bits_used	16
+#endif
+
 #define __x(s)   #s
 #define mkstr(x) __x(x)
 #define DDR_TYPE "DDR" mkstr(params_mem_type)
 
 #define CPU_CLK_NS 1
-//#define READ_STATUS_REGISTERS
 
 #define DW_APB_LOAD_VAL		(VTSS_TO_TIMERS + (0*4))
 #define DW_APB_CURR_VAL		(VTSS_TO_TIMERS + (1*4))
@@ -361,6 +372,30 @@ inline uint32_t DATA_training(void) {
     // # asynchronous read mode.
     // # By default asynchronous read mode is set : PGCR3.RDMODE = 2'b00
 
+    // As per PUB databook (page no. 601), it is recommended to seed appropriate group of BDLs with a value of
+    // x4 or x8 prior to the execution of the data training
+
+    wr_reg ( DDR_PHY, DWC_DDRPHY_PUB, DX0BDLR0, 0x08080808);
+    wr_reg ( DDR_PHY, DWC_DDRPHY_PUB, DX0BDLR1, 0x08080808);
+    wr_reg ( DDR_PHY, DWC_DDRPHY_PUB, DX0BDLR2, 0x080808);
+    wr_reg ( DDR_PHY, DWC_DDRPHY_PUB, DX1BDLR0, 0x08080808);
+    wr_reg ( DDR_PHY, DWC_DDRPHY_PUB, DX1BDLR1, 0x08080808);
+    wr_reg ( DDR_PHY, DWC_DDRPHY_PUB, DX1BDLR2, 0x080808);
+    if (params_dq_bits_used == 32 || params_dq_bits_used == 40) {
+      wr_reg ( DDR_PHY, DWC_DDRPHY_PUB, DX2BDLR0, 0x08080808);
+      wr_reg ( DDR_PHY, DWC_DDRPHY_PUB, DX2BDLR1, 0x08080808);
+      wr_reg ( DDR_PHY, DWC_DDRPHY_PUB, DX2BDLR2, 0x080808);
+      wr_reg ( DDR_PHY, DWC_DDRPHY_PUB, DX3BDLR0, 0x08080808);
+      wr_reg ( DDR_PHY, DWC_DDRPHY_PUB, DX3BDLR1, 0x08080808);
+      wr_reg ( DDR_PHY, DWC_DDRPHY_PUB, DX3BDLR2, 0x080808);
+    }
+    if (params_dq_bits_used == 40) {
+      wr_reg ( DDR_PHY, DWC_DDRPHY_PUB, DX4BDLR0, 0x08080808);
+      wr_reg ( DDR_PHY, DWC_DDRPHY_PUB, DX4BDLR1, 0x08080808);
+      wr_reg ( DDR_PHY, DWC_DDRPHY_PUB, DX4BDLR2, 0x080808);
+    }
+
+
     var = wr_fld_r_s (      DDR_PHY, DWC_DDRPHY_PUB, PGCR0, PHYFRST, 0  );
     wr_reg           (      DDR_PHY, DWC_DDRPHY_PUB, PGCR0,          var);
     my_wait(20,0xA6);
@@ -450,6 +485,13 @@ inline uint32_t DATA_training(void) {
     (void) rd_reg    (      DDR_PHY, DWC_DDRPHY_PUB, DX3GSR0            );
     (void) rd_reg    (      DDR_PHY, DWC_DDRPHY_PUB, DX4GSR0            );
 
+    // Reading warning and error status flags for each of the eye training algorithms
+    (void) rd_reg    (      DDR_PHY, DWC_DDRPHY_PUB, DX0GSR2            );
+    (void) rd_reg    (      DDR_PHY, DWC_DDRPHY_PUB, DX1GSR2            );
+    (void) rd_reg    (      DDR_PHY, DWC_DDRPHY_PUB, DX2GSR2            );
+    (void) rd_reg    (      DDR_PHY, DWC_DDRPHY_PUB, DX3GSR2            );
+    (void) rd_reg    (      DDR_PHY, DWC_DDRPHY_PUB, DX4GSR2            );
+
     wr_fld_r_r ( DDR_PHY, DWC_DDRPHY_PUB, RANKIDR, RANKRID, 0);
 
     // Reading various timing settings for each byte lane
@@ -458,6 +500,93 @@ inline uint32_t DATA_training(void) {
     (void) rd_reg    (      DDR_PHY, DWC_DDRPHY_PUB, DX2GTR0            );
     (void) rd_reg    (      DDR_PHY, DWC_DDRPHY_PUB, DX3GTR0            );
     (void) rd_reg    (      DDR_PHY, DWC_DDRPHY_PUB, DX4GTR0            );
+
+    // Reading the status of Write Levelling Delay (WLD)
+    (void) rd_reg    (      DDR_PHY, DWC_DDRPHY_PUB, DX0LCDLR0        );
+    (void) rd_reg    (      DDR_PHY, DWC_DDRPHY_PUB, DX1LCDLR0        );
+    (void) rd_reg    (      DDR_PHY, DWC_DDRPHY_PUB, DX2LCDLR0        );
+    (void) rd_reg    (      DDR_PHY, DWC_DDRPHY_PUB, DX3LCDLR0        );
+    (void) rd_reg    (      DDR_PHY, DWC_DDRPHY_PUB, DX4LCDLR0        );
+
+    // Reading the status of Write Data Delay (WDQD)
+    (void) rd_reg    (      DDR_PHY, DWC_DDRPHY_PUB, DX0LCDLR1        );
+    (void) rd_reg    (      DDR_PHY, DWC_DDRPHY_PUB, DX1LCDLR1        );
+    (void) rd_reg    (      DDR_PHY, DWC_DDRPHY_PUB, DX2LCDLR1        );
+    (void) rd_reg    (      DDR_PHY, DWC_DDRPHY_PUB, DX3LCDLR1        );
+    (void) rd_reg    (      DDR_PHY, DWC_DDRPHY_PUB, DX4LCDLR1        );
+
+    // Reading the status of DQS Gating Delay (DQSGD)
+    (void) rd_reg    (      DDR_PHY, DWC_DDRPHY_PUB, DX0LCDLR2        );
+    (void) rd_reg    (      DDR_PHY, DWC_DDRPHY_PUB, DX1LCDLR2        );
+    (void) rd_reg    (      DDR_PHY, DWC_DDRPHY_PUB, DX2LCDLR2        );
+    (void) rd_reg    (      DDR_PHY, DWC_DDRPHY_PUB, DX3LCDLR2        );
+    (void) rd_reg    (      DDR_PHY, DWC_DDRPHY_PUB, DX4LCDLR2        );
+
+    // Reading the status of Read DQS Delay (RDQSD)
+    (void) rd_reg    (      DDR_PHY, DWC_DDRPHY_PUB, DX0LCDLR3        );
+    (void) rd_reg    (      DDR_PHY, DWC_DDRPHY_PUB, DX1LCDLR3        );
+    (void) rd_reg    (      DDR_PHY, DWC_DDRPHY_PUB, DX2LCDLR3        );
+    (void) rd_reg    (      DDR_PHY, DWC_DDRPHY_PUB, DX3LCDLR3        );
+    (void) rd_reg    (      DDR_PHY, DWC_DDRPHY_PUB, DX4LCDLR3        );
+
+    // Reading the status of Read DQSN Delay (RDQSND)
+    (void) rd_reg    (      DDR_PHY, DWC_DDRPHY_PUB, DX0LCDLR4        );
+    (void) rd_reg    (      DDR_PHY, DWC_DDRPHY_PUB, DX1LCDLR4        );
+    (void) rd_reg    (      DDR_PHY, DWC_DDRPHY_PUB, DX2LCDLR4        );
+    (void) rd_reg    (      DDR_PHY, DWC_DDRPHY_PUB, DX3LCDLR4        );
+    (void) rd_reg    (      DDR_PHY, DWC_DDRPHY_PUB, DX4LCDLR4        );
+
+    // Reading the status of DQS Gate Status Delay (DQSGSD)
+    (void) rd_reg    (      DDR_PHY, DWC_DDRPHY_PUB, DX0LCDLR5        );
+    (void) rd_reg    (      DDR_PHY, DWC_DDRPHY_PUB, DX1LCDLR5        );
+    (void) rd_reg    (      DDR_PHY, DWC_DDRPHY_PUB, DX2LCDLR5        );
+    (void) rd_reg    (      DDR_PHY, DWC_DDRPHY_PUB, DX3LCDLR5        );
+    (void) rd_reg    (      DDR_PHY, DWC_DDRPHY_PUB, DX4LCDLR5        );
+
+    // Reading the status of DX0 bit delay line in the write data path
+    (void) rd_reg    (      DDR_PHY, DWC_DDRPHY_PUB, DX0BDLR0         );
+    (void) rd_reg    (      DDR_PHY, DWC_DDRPHY_PUB, DX0BDLR1         );
+    (void) rd_reg    (      DDR_PHY, DWC_DDRPHY_PUB, DX0BDLR2         );
+
+    // Reading the status of DX1 bit delay line in the write data path
+    (void) rd_reg    (      DDR_PHY, DWC_DDRPHY_PUB, DX1BDLR0         );
+    (void) rd_reg    (      DDR_PHY, DWC_DDRPHY_PUB, DX1BDLR1         );
+    (void) rd_reg    (      DDR_PHY, DWC_DDRPHY_PUB, DX1BDLR2         );
+
+    // Reading the status of DX2 bit delay line in the write data path
+    (void) rd_reg    (      DDR_PHY, DWC_DDRPHY_PUB, DX2BDLR0         );
+    (void) rd_reg    (      DDR_PHY, DWC_DDRPHY_PUB, DX2BDLR1         );
+    (void) rd_reg    (      DDR_PHY, DWC_DDRPHY_PUB, DX2BDLR2         );
+
+    // Reading the status of DX3 bit delay line in the write data path
+    (void) rd_reg    (      DDR_PHY, DWC_DDRPHY_PUB, DX3BDLR0         );
+    (void) rd_reg    (      DDR_PHY, DWC_DDRPHY_PUB, DX3BDLR1         );
+    (void) rd_reg    (      DDR_PHY, DWC_DDRPHY_PUB, DX3BDLR2         );
+
+    // Reading the status of DX4 bit delay line in the write data path
+    (void) rd_reg    (      DDR_PHY, DWC_DDRPHY_PUB, DX4BDLR0         );
+    (void) rd_reg    (      DDR_PHY, DWC_DDRPHY_PUB, DX4BDLR1         );
+    (void) rd_reg    (      DDR_PHY, DWC_DDRPHY_PUB, DX4BDLR2         );
+
+    // Reading the status of DX0 bit delay line in the read data path
+    (void) rd_reg    (      DDR_PHY, DWC_DDRPHY_PUB, DX0BDLR3         );
+    (void) rd_reg    (      DDR_PHY, DWC_DDRPHY_PUB, DX0BDLR4         );
+
+    // Reading the status of DX1 bit delay line in the read data path
+    (void) rd_reg    (      DDR_PHY, DWC_DDRPHY_PUB, DX1BDLR3         );
+    (void) rd_reg    (      DDR_PHY, DWC_DDRPHY_PUB, DX1BDLR4         );
+
+    // Reading the status of DX2 bit delay line in the read data path
+    (void) rd_reg    (      DDR_PHY, DWC_DDRPHY_PUB, DX2BDLR3         );
+    (void) rd_reg    (      DDR_PHY, DWC_DDRPHY_PUB, DX2BDLR4         );
+
+    // Reading the status of DX3 bit delay line in the read data path
+    (void) rd_reg    (      DDR_PHY, DWC_DDRPHY_PUB, DX3BDLR3         );
+    (void) rd_reg    (      DDR_PHY, DWC_DDRPHY_PUB, DX3BDLR4         );
+
+    // Reading the status of DX4 bit delay line in the read data path
+    (void) rd_reg    (      DDR_PHY, DWC_DDRPHY_PUB, DX4BDLR3         );
+    (void) rd_reg    (      DDR_PHY, DWC_DDRPHY_PUB, DX4BDLR4         );
 #endif
 
     return var2;
@@ -487,16 +616,21 @@ inline static void config_PHY_initialization_reg(void)
   wr_fld_r_r ( DDR_PHY, DWC_DDRPHY_PUB, ZQ1PR, ZQ1PR_ZQDIV, params_zqdiv);
   wr_fld_r_r ( DDR_PHY, DWC_DDRPHY_PUB, ZQ2PR, ZQ2PR_ZQDIV, params_zqdiv);
 
-#if defined(params_asym_drv_pd) && defined(params_asym_drv_pu)
-  /* Set up asymmetric drive (DDR4) */
-  var = wr_fld_r_s (      DDR_PHY, DWC_DDRPHY_PUB, ZQ0PR, ZQ0PR_ZPROG_ASYM_DRV_PU, params_asym_drv_pu);
-  wr_fld_s_r       ( var, DDR_PHY, DWC_DDRPHY_PUB, ZQ0PR, ZQ0PR_ZPROG_ASYM_DRV_PD, params_asym_drv_pd);
-  var = wr_fld_r_s (      DDR_PHY, DWC_DDRPHY_PUB, ZQ1PR, ZQ1PR_ZPROG_ASYM_DRV_PU, params_asym_drv_pu);
-  wr_fld_s_r       ( var, DDR_PHY, DWC_DDRPHY_PUB, ZQ1PR, ZQ1PR_ZPROG_ASYM_DRV_PD, params_asym_drv_pd);
-  var = wr_fld_r_s (      DDR_PHY, DWC_DDRPHY_PUB, ZQ2PR, ZQ2PR_ZPROG_ASYM_DRV_PU, params_asym_drv_pu);
-  wr_fld_s_r       ( var, DDR_PHY, DWC_DDRPHY_PUB, ZQ2PR, ZQ2PR_ZPROG_ASYM_DRV_PD, params_asym_drv_pd);
-  wr_fld_r_r       (      DDR_PHY, DWC_DDRPHY_PUB, ZQCR,  ASYM_DRV_EN, 1);
-#endif
+  if (params_asym_drv_pd && params_asym_drv_pu) {
+    /* Set up asymmetric drive (DDR4) */
+    var = wr_fld_r_s (      DDR_PHY, DWC_DDRPHY_PUB, ZQ0PR, ZQ0PR_ZPROG_ASYM_DRV_PU, params_asym_drv_pu);
+    wr_fld_s_r       ( var, DDR_PHY, DWC_DDRPHY_PUB, ZQ0PR, ZQ0PR_ZPROG_ASYM_DRV_PD, params_asym_drv_pd);
+
+    var = wr_fld_r_s (      DDR_PHY, DWC_DDRPHY_PUB, ZQ1PR, ZQ1PR_ZPROG_ASYM_DRV_PU, params_asym_drv_pu);
+    wr_fld_s_r       ( var, DDR_PHY, DWC_DDRPHY_PUB, ZQ1PR, ZQ1PR_ZPROG_ASYM_DRV_PD, params_asym_drv_pd);
+
+    var = wr_fld_r_s (      DDR_PHY, DWC_DDRPHY_PUB, ZQ2PR, ZQ2PR_ZPROG_ASYM_DRV_PU, params_asym_drv_pu);
+    wr_fld_s_r       ( var, DDR_PHY, DWC_DDRPHY_PUB, ZQ2PR, ZQ2PR_ZPROG_ASYM_DRV_PD, params_asym_drv_pd);
+
+    var = wr_fld_r_s (      DDR_PHY, DWC_DDRPHY_PUB, ZQCR,  PU_ODT_ONLY,      1);
+    var = wr_fld_s_s ( var, DDR_PHY, DWC_DDRPHY_PUB, ZQCR,  DIS_NON_LIN_COMP, 0);
+    wr_fld_s_r       ( var, DDR_PHY, DWC_DDRPHY_PUB, ZQCR,  ASYM_DRV_EN,      1);
+  }
 }
 
 inline static void config_DRAMinit_and_DATAtraining_reg (void)
@@ -601,9 +735,12 @@ inline static void config_DRAMinit_and_DATAtraining_reg (void)
     wr_fld_r_r ( DDR_PHY, DWC_DDRPHY_PUB, PGCR7, WRPSTEX, 0x1);
 
     // # Disable un-used byte lanes by writing DXnGCR0[0] = 1'b0 (DXEN).
-
-    if (params_ecc_mode == 0) {
-	    wr_fld_r_r ( DDR_PHY, DWC_DDRPHY_PUB, DX4GCR0, DX4GCR0_DXEN, 0);
+    if (params_dq_bits_used == 32) {
+      wr_fld_r_r ( DDR_PHY, DWC_DDRPHY_PUB, DX4GCR0, DX4GCR0_DXEN, 0);
+    } else if (params_dq_bits_used == 16) {
+      wr_fld_r_r ( DDR_PHY, DWC_DDRPHY_PUB, DX2GCR0, DX2GCR0_DXEN, 0);
+      wr_fld_r_r ( DDR_PHY, DWC_DDRPHY_PUB, DX3GCR0, DX3GCR0_DXEN, 0);
+      wr_fld_r_r ( DDR_PHY, DWC_DDRPHY_PUB, DX4GCR0, DX4GCR0_DXEN, 0);
     }
 
     //# To capture valid read data for rank0
@@ -632,7 +769,8 @@ inline static void config_DRAMinit_and_DATAtraining_reg (void)
 
 inline static void config_ddr34_memory_controller_reg(void)
 {
-   //# Read the master register
+    uint32_t bank_offset, row_offset;
+    // Read the master register
     uint32_t var = rd_reg(DDR_UMCTL2, UMCTL2_REGS, MSTR);
 
     if (params_mem_type == DDR4) {
@@ -645,7 +783,18 @@ inline static void config_ddr34_memory_controller_reg(void)
     // 2T mode
     var = wr_fld_s_s ( var, DDR_UMCTL2, UMCTL2_REGS, MSTR, EN_2T_TIMING_MODE, params_2T_mode  );
     var = wr_fld_s_s ( var, DDR_UMCTL2, UMCTL2_REGS, MSTR, ACTIVE_RANKS,  params_active_ranks );
+
+    if (params_dq_bits_used == 16) {
+      var = wr_fld_s_s ( var, DDR_UMCTL2, UMCTL2_REGS, MSTR, DATA_BUS_WIDTH,  1);
+    }
+
     wr_fld_s_r       ( var, DDR_UMCTL2, UMCTL2_REGS, MSTR, DEVICE_CONFIG, params_device_config);
+
+    //For optimum utilization of SDRAM, Burst length expansion mode is enabled in case of Half bus width mode and UMCTL2_PARTIAL_WR = 1,
+    // as per recommendation given in the uMCTL2 data book v2.70a (pg. no. 122).
+    if (params_dq_bits_used == 16 && params_mem_type == DDR4) {
+      wr_fld_r_r ( DDR_UMCTL2, UMCTL2_MP, PCCFG, BL_EXP_MODE, 1);
+    }
 
     // ###### DDR3/4 INIT register ########################
     var = wr_fld_r_s   (      DDR_UMCTL2, UMCTL2_REGS, INIT0, PRE_CKE_X1024,  params_pre_cke_x1024 );
@@ -878,22 +1027,45 @@ inline static void config_ddr34_memory_controller_reg(void)
 
 //    ## Address mapping
 // columns
-#define column_offset 0
-    var = wr_fld_r_s (      DDR_UMCTL2, UMCTL2_REGS, ADDRMAP2, ADDRMAP_COL_B2, 2<params_addrmap_column_bits?column_offset:31);
-    var = wr_fld_s_s ( var, DDR_UMCTL2, UMCTL2_REGS, ADDRMAP2, ADDRMAP_COL_B3, 3<params_addrmap_column_bits?column_offset:31);
-    var = wr_fld_s_s ( var, DDR_UMCTL2, UMCTL2_REGS, ADDRMAP2, ADDRMAP_COL_B4, 4<params_addrmap_column_bits?column_offset:31);
-    wr_fld_s_r       ( var, DDR_UMCTL2, UMCTL2_REGS, ADDRMAP2, ADDRMAP_COL_B5, 5<params_addrmap_column_bits?column_offset:31);
+    if (params_dq_bits_used == 16) {
+      // For optimum utilization of SDRAM, mapping HIF[9] to col_addr[3] in case of Half bus width mode and UMCTL2_PARTIAL_WR = 1,
+      // as per recommendation given in the uMCTL2 data book v2.70a (pg. no. 122).
+      if (params_mem_type == DDR4) {
+        var = wr_fld_r_s (      DDR_UMCTL2, UMCTL2_REGS, ADDRMAP2, ADDRMAP_COL_B2, 7);
+      } else {
+        var = wr_fld_r_s (      DDR_UMCTL2, UMCTL2_REGS, ADDRMAP2, ADDRMAP_COL_B2, 0);
+      }
+      var = wr_fld_s_s ( var, DDR_UMCTL2, UMCTL2_REGS, ADDRMAP2, ADDRMAP_COL_B3, 0);
+      var = wr_fld_s_s ( var, DDR_UMCTL2, UMCTL2_REGS, ADDRMAP2, ADDRMAP_COL_B4, 0);
+      wr_fld_s_r       ( var, DDR_UMCTL2, UMCTL2_REGS, ADDRMAP2, ADDRMAP_COL_B5, 0);
 
-    var = wr_fld_r_s (      DDR_UMCTL2, UMCTL2_REGS, ADDRMAP3, ADDRMAP_COL_B6, 6<params_addrmap_column_bits?0:31);
-    var = wr_fld_s_s ( var, DDR_UMCTL2, UMCTL2_REGS, ADDRMAP3, ADDRMAP_COL_B7, 7<params_addrmap_column_bits?0:31);
-    var = wr_fld_s_s ( var, DDR_UMCTL2, UMCTL2_REGS, ADDRMAP3, ADDRMAP_COL_B8, 8<params_addrmap_column_bits?0:31);
-    wr_fld_s_r       ( var, DDR_UMCTL2, UMCTL2_REGS, ADDRMAP3, ADDRMAP_COL_B9, 9<params_addrmap_column_bits?0:31);
+      var = wr_fld_r_s (      DDR_UMCTL2, UMCTL2_REGS, ADDRMAP3, ADDRMAP_COL_B6, 0);
+      var = wr_fld_s_s ( var, DDR_UMCTL2, UMCTL2_REGS, ADDRMAP3, ADDRMAP_COL_B7, 0);
+      var = wr_fld_s_s ( var, DDR_UMCTL2, UMCTL2_REGS, ADDRMAP3, ADDRMAP_COL_B8, 0);
+      wr_fld_s_r       ( var, DDR_UMCTL2, UMCTL2_REGS, ADDRMAP3, ADDRMAP_COL_B9, 31);
+    } else {
+      const int column_offset = 0;
+      var = wr_fld_r_s (      DDR_UMCTL2, UMCTL2_REGS, ADDRMAP2, ADDRMAP_COL_B2, 2<params_addrmap_column_bits?column_offset:31);
+      var = wr_fld_s_s ( var, DDR_UMCTL2, UMCTL2_REGS, ADDRMAP2, ADDRMAP_COL_B3, 3<params_addrmap_column_bits?column_offset:31);
+      var = wr_fld_s_s ( var, DDR_UMCTL2, UMCTL2_REGS, ADDRMAP2, ADDRMAP_COL_B4, 4<params_addrmap_column_bits?column_offset:31);
+      wr_fld_s_r       ( var, DDR_UMCTL2, UMCTL2_REGS, ADDRMAP2, ADDRMAP_COL_B5, 5<params_addrmap_column_bits?column_offset:31);
+
+      var = wr_fld_r_s (      DDR_UMCTL2, UMCTL2_REGS, ADDRMAP3, ADDRMAP_COL_B6, 6<params_addrmap_column_bits?0:31);
+      var = wr_fld_s_s ( var, DDR_UMCTL2, UMCTL2_REGS, ADDRMAP3, ADDRMAP_COL_B7, 7<params_addrmap_column_bits?0:31);
+      var = wr_fld_s_s ( var, DDR_UMCTL2, UMCTL2_REGS, ADDRMAP3, ADDRMAP_COL_B8, 8<params_addrmap_column_bits?0:31);
+      wr_fld_s_r       ( var, DDR_UMCTL2, UMCTL2_REGS, ADDRMAP3, ADDRMAP_COL_B9, 9<params_addrmap_column_bits?0:31);
+    }
 
     var = wr_fld_r_s (      DDR_UMCTL2, UMCTL2_REGS, ADDRMAP4, ADDRMAP_COL_B10, 10<params_addrmap_column_bits?0:31);
     wr_fld_s_r       ( var, DDR_UMCTL2, UMCTL2_REGS, ADDRMAP4, ADDRMAP_COL_B11, 11<params_addrmap_column_bits?0:31);
 
-// rows
-#define row_offset params_addrmap_column_bits-6
+
+    // rows
+    if (params_dq_bits_used == 16 && params_mem_type == DDR3) {
+      row_offset = params_addrmap_column_bits-7;
+    } else {
+      row_offset = params_addrmap_column_bits-6;
+    }
     var = wr_fld_r_s (      DDR_UMCTL2, UMCTL2_REGS, ADDRMAP5, ADDRMAP_ROW_B0,    row_offset);
     var = wr_fld_s_s ( var, DDR_UMCTL2, UMCTL2_REGS, ADDRMAP5, ADDRMAP_ROW_B1,    row_offset);
     var = wr_fld_s_s ( var, DDR_UMCTL2, UMCTL2_REGS, ADDRMAP5, ADDRMAP_ROW_B2_10, row_offset);
@@ -907,20 +1079,39 @@ inline static void config_ddr34_memory_controller_reg(void)
     var = wr_fld_r_s (      DDR_UMCTL2, UMCTL2_REGS, ADDRMAP7, ADDRMAP_ROW_B16, 16<params_addrmap_row_bits?row_offset:15);
     wr_fld_s_r       ( var, DDR_UMCTL2, UMCTL2_REGS, ADDRMAP7, ADDRMAP_ROW_B17, 17<params_addrmap_row_bits?row_offset:15);
 
-// Banks
-#define bank_offset params_addrmap_column_bits+params_addrmap_row_bits-2
+    // Banks
+    if (params_dq_bits_used == 16 && params_mem_type == DDR3) {
+      bank_offset = params_addrmap_column_bits+params_addrmap_row_bits-3;
+    } else {
+      bank_offset = params_addrmap_column_bits+params_addrmap_row_bits-2;
+    }
     var = wr_fld_r_s (      DDR_UMCTL2, UMCTL2_REGS, ADDRMAP1, ADDRMAP_BANK_B0, 0<params_addrmap_bank_bits?bank_offset:63);
     var = wr_fld_s_s ( var, DDR_UMCTL2, UMCTL2_REGS, ADDRMAP1, ADDRMAP_BANK_B1, 1<params_addrmap_bank_bits?bank_offset:63);
     wr_fld_s_r       ( var, DDR_UMCTL2, UMCTL2_REGS, ADDRMAP1, ADDRMAP_BANK_B2, 2<params_addrmap_bank_bits?bank_offset:63);
 
 // Bank groups
 #define bank_grp_offset params_addrmap_column_bits+params_addrmap_row_bits+params_addrmap_bank_bits-2
-    var = wr_fld_r_s (      DDR_UMCTL2, UMCTL2_REGS, ADDRMAP8, ADDRMAP_BG_B0, 0<params_addrmap_bank_group_bits?bank_grp_offset:63);
-    wr_fld_s_r       ( var, DDR_UMCTL2, UMCTL2_REGS, ADDRMAP8, ADDRMAP_BG_B1, 1<params_addrmap_bank_group_bits?bank_grp_offset:63);
+    if (params_dq_bits_used == 16 && params_mem_type == DDR4) {
+      var = wr_fld_r_s (      DDR_UMCTL2, UMCTL2_REGS, ADDRMAP8, ADDRMAP_BG_B0, 0);
+    } else {
+      var = wr_fld_r_s (      DDR_UMCTL2, UMCTL2_REGS, ADDRMAP8, ADDRMAP_BG_B0, 0<params_addrmap_bank_group_bits?bank_grp_offset:63);
+    }
+
+    if (params_dq_bits_used == 16 && params_mem_type == DDR4 && params_DQ_BITS == 8) {
+      wr_fld_s_r       ( var, DDR_UMCTL2, UMCTL2_REGS, ADDRMAP8, ADDRMAP_BG_B1, 1<params_addrmap_bank_group_bits?(bank_grp_offset-1):63);
+    } else {
+      wr_fld_s_r       ( var, DDR_UMCTL2, UMCTL2_REGS, ADDRMAP8, ADDRMAP_BG_B1, 1<params_addrmap_bank_group_bits?bank_grp_offset:63);
+    }
 
 // CS
 #define cs_offset params_addrmap_column_bits+params_addrmap_row_bits+params_addrmap_bank_bits+params_addrmap_bank_group_bits-6
-    wr_fld_r_r ( DDR_UMCTL2, UMCTL2_REGS, ADDRMAP0, ADDRMAP_CS_BIT0, cs_offset);
+    if (params_active_ranks == 1) {
+      wr_fld_r_r ( DDR_UMCTL2, UMCTL2_REGS, ADDRMAP0, ADDRMAP_CS_BIT0, 31);
+    } else if (params_dq_bits_used == 16 && params_mem_type == DDR4) {
+      wr_fld_r_r ( DDR_UMCTL2, UMCTL2_REGS, ADDRMAP0, ADDRMAP_CS_BIT0, cs_offset-1);
+    } else {
+      wr_fld_r_r ( DDR_UMCTL2, UMCTL2_REGS, ADDRMAP0, ADDRMAP_CS_BIT0, cs_offset);
+    }
 
     // ECC
     wr_fld_r_r ( DDR_UMCTL2, UMCTL2_REGS, ECCCFG0, ECC_MODE, params_ecc_mode);
@@ -960,7 +1151,36 @@ static void ecc_enable_scrubbing(void)
 	printch('>');
 }
 
-#define DDR_BASE 0x700000000
+static void simple_mem_test(u32 *start, u32 count)
+{
+	u32 i, val;
+	volatile u32 *ptr;
+
+	for (i = 0, ptr = (void*) start; i < count; i++, ptr++) {
+		//printch(':');
+		*ptr = ~i;
+	}
+	for (i = 0, ptr = (void*) start; i < count; i++, ptr++) {
+		//printch('<');
+		val = *ptr;
+		if (val != ~i) {
+			printascii("RDERR:");
+			printhex8(((u64)ptr) >> 32);
+			printhex8((u64)ptr);
+			printascii(",");
+			printhex8(val);
+			printascii(",");
+			printhex8(~i);
+			printch('\n');
+		}
+	}
+	for (i = 0, ptr = (void*) start; i < count; i++, ptr++) {
+		//printch(';');
+		*ptr = 0xBED0CAFE;
+	}
+}
+
+#define SIMPLE_MEMTEST_COUNT 1024
 void ddr_setup(void)
 {
 	int res;
@@ -972,6 +1192,8 @@ void ddr_setup(void)
 	}
 	printascii(", clk_div=");
 	printhex2(params_clk_div);
+	printascii(", dq_bits=");
+	printhex2(params_dq_bits_used);
 	printascii(params_2T_mode ? ", 2T=on" : ", 2T=off");
 	printascii(" init_by_pub=" mkstr(init_by_pub));
 	printch('\n');
@@ -980,32 +1202,11 @@ void ddr_setup(void)
 	my_wait(usec2ns(10),0xFF);
 	res = DDR_initialization();
 	if (res != 0) {
-		u32 i, val;
-		volatile u32 *ptr;
 		if (params_ecc_mode != 0) {
 			ecc_enable_scrubbing();
 		}
-		for (i = 0, ptr = (void*) DDR_BASE; i < 100; i++, ptr++) {
-			//printch(':');
-			*ptr = ~i;
-		}
-		for (i = 0, ptr = (void*) DDR_BASE; i < 100; i++, ptr++) {
-			//printch('<');
-			val = *ptr;
-			if (val != ~i) {
-				printascii("RDERR:");
-				printhex8(val);
-				printascii(",");
-				printhex8(~i);
-				printch('\n');
-				while (1)
-					;
-			}
-		}
-		for (i = 0, ptr = (void*) DDR_BASE; i < 100; i++, ptr++) {
-			//printch(';');
-			*ptr = 0xBED0CAFE;
-		}
+		simple_mem_test((void*)PHYS_DDR, SIMPLE_MEMTEST_COUNT);
+		simple_mem_test((void*)(PHYS_DDR + PHYS_SDRAM_1_SIZE - SZ_1M), SIMPLE_MEMTEST_COUNT);
 		printascii(DDR_TYPE " up\n");
 	} else {
 		printascii(DDR_TYPE " failure.\n");

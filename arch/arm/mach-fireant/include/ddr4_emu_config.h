@@ -122,6 +122,6 @@
 #define params_dfi_clk_period 1.6
 #define params_reg_ddrc_mr6 0xC99
 #define params_tZQinitc 1024
-#define params_dq_bits_used x40
+#define params_dq_bits_used 40
 #define params_tWTRc_L_CRC_DM 15
 #define params_tCPDEDc 4

@@ -34,15 +34,13 @@
 #define PHYS_DEVICE_REG			0x600000000
 #define PHYS_DDR			0x700000000
 #define VIRT_DDR			0x700000000 /* 1:1 */
-// NB: Veloce has more memory, but starts thrashing > ??? Mb
-// Real target has 2/4 GiB
-#define PHYS_SDRAM_1_SIZE		SZ_2G
+#define PHYS_SDRAM_1_SIZE		CONFIG_SYS_SDRAM_SIZE
 #define PHYS_PCIE_TARGET		0x900000000
 
 #define PHYS_SDRAM_1                    PHYS_DDR
 #define VIRT_SDRAM_1                    VIRT_DDR
 #define CONFIG_SYS_SDRAM_BASE		VIRT_SDRAM_1
-#define CONFIG_SYS_LOAD_ADDR		(VIRT_SDRAM_1 + SZ_1G)
+#define CONFIG_SYS_LOAD_ADDR		(VIRT_SDRAM_1 + (PHYS_SDRAM_1_SIZE/2))
 
 #define CONFIG_SYS_INIT_SP_ADDR         (PHYS_DDR + SZ_128M)
 

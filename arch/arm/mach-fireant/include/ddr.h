@@ -48,6 +48,8 @@
 #define params_asym_drv_pu	0xb	/* 40 ohms */
 #elif _MODELNAME == _DDR3_PCB135_BOARD
 #include "ddr3_pcb135_board_config.h"
+#define params_asym_drv_pd	0
+#define params_asym_drv_pu	0
 #define init_by_pub 0
 #define params_zqdiv		0x2d	/* 40 ohms drive, 60 ohms ODT */
 #endif
