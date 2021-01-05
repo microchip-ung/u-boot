@@ -24,7 +24,7 @@
         mov     w1, #0x2
         str     w1, [x0]
         dmb     sy
-        mov     w1, #0x1
+        mov     w1, #0x3
         str     w1, [x0]
         dmb     sy
 
