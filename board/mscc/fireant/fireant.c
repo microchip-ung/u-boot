@@ -468,11 +468,11 @@ static void m3_download_boot(u32 *m3_image, size_t image_len)
 		writel(m3_image[i], &m3_code[i]);
 	clrsetbits_le32(MSCC_SUBCPU_SYS_CFG_GENERAL_CTRL,
 			MSCC_M_SUBCPU_SYS_CFG_GENERAL_CTRL_BOOT_MODE_ENA,
-			MSCC_X_SUBCPU_SYS_CFG_GENERAL_CTRL_BOOT_MODE_ENA(0));
+			MSCC_X_SUBCPU_SYS_CFG_GENERAL_CTRL_BOOT_MODE_ENA(false));
 	/* Read back to enable */
 	(void) readl(MSCC_SUBCPU_SYS_CFG_GENERAL_CTRL);
 	/* Enable M3 */
-	writel(MSCC_F_CPU_SUBCPU_SYS_CFG_SUBCPU_SYS_RST_FORCE_PROT_AMBA(1),
+	writel(MSCC_F_CPU_SUBCPU_SYS_CFG_SUBCPU_SYS_RST_FORCE_PROT_AMBA(true),
 	       MSCC_CPU_SUBCPU_SYS_CFG);
 }
 
@@ -480,7 +480,8 @@ static int m3_do_reset(cmd_tbl_t *cmdtp, int flag, int argc,
 		       char *const argv[])
 {
 	/* Disable M3 */
-	writel(MSCC_F_CPU_SUBCPU_SYS_CFG_SUBCPU_SYS_RST_FORCE(2),
+	writel(MSCC_F_CPU_SUBCPU_SYS_CFG_SUBCPU_SYS_RST_FORCE_PROT_AMBA(true) |
+	       MSCC_F_CPU_SUBCPU_SYS_CFG_SUBCPU_SYS_RST_FORCE(true),
 	       MSCC_CPU_SUBCPU_SYS_CFG);
 
 	printf("M3 was reset\n");
