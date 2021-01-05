@@ -13,9 +13,11 @@
 #include <spi.h>
 #include <asm/sections.h>
 #include <env_internal.h>
+#include <command.h>
 
 #include "mscc_fa_regs_devcpu_gcb.h"
 #include "mscc_fa_regs_cpu.h"
+#include "mscc_fa_regs_subcpu_sys_cfg.h"
 
 #include "fa_helpers.h"
 
@@ -454,3 +456,79 @@ static int on_nand_cur(const char *name, const char *value, enum env_op op,
 	return 0;
 }
 U_BOOT_ENV_CALLBACK(nand_cur, on_nand_cur);
+
+static void m3_download_boot(u32 *m3_image, size_t image_len)
+{
+	u32 *m3_code = (u32*) PHYS_SRAM_ADDR;
+	int i, j;
+
+	/* Download M3 */
+	j = (3 + image_len) / 4;
+	for (i = 0; i < j; i++)
+		writel(m3_image[i], &m3_code[i]);
+	clrsetbits_le32(MSCC_SUBCPU_SYS_CFG_GENERAL_CTRL,
+			MSCC_M_SUBCPU_SYS_CFG_GENERAL_CTRL_BOOT_MODE_ENA,
+			MSCC_X_SUBCPU_SYS_CFG_GENERAL_CTRL_BOOT_MODE_ENA(0));
+	/* Read back to enable */
+	(void) readl(MSCC_SUBCPU_SYS_CFG_GENERAL_CTRL);
+	/* Enable M3 */
+	writel(MSCC_F_CPU_SUBCPU_SYS_CFG_SUBCPU_SYS_RST_FORCE_PROT_AMBA(1),
+	       MSCC_CPU_SUBCPU_SYS_CFG);
+}
+
+static int m3_do_reset(cmd_tbl_t *cmdtp, int flag, int argc,
+		       char *const argv[])
+{
+	/* Disable M3 */
+	writel(MSCC_F_CPU_SUBCPU_SYS_CFG_SUBCPU_SYS_RST_FORCE(2),
+	       MSCC_CPU_SUBCPU_SYS_CFG);
+
+	printf("M3 was reset\n");
+
+	return CMD_RET_SUCCESS;
+}
+
+static int m3_get_env(const char *name, unsigned long pval)
+{
+	char *strval;
+
+	strval = env_get(name);
+	if (!strval)
+		return -ENOENT;
+
+	return strict_strtoul(strval, 16, pval);
+}
+
+static int m3_do_boot(cmd_tbl_t *cmdtp, int flag, int argc,
+		      char *const argv[])
+{
+	ulong mem_start, mem_size;
+
+	if (m3_get_env("fileaddr", &mem_start) < 0 ||
+	    m3_get_env("filesize", &mem_size) < 0) {
+		printf("'fileaddr' and 'filesize' must be set. Start downloading firmware (dhcp)\n");
+		return -ENOENT;
+	}
+
+	if (mem_size == 0UL || mem_size > (ulong) SZ_64K) {
+		printf("Code size must be > 0 and 64K: %ld (%lx)\n", mem_size, mem_size);
+		return CMD_RET_FAILURE;
+	}
+
+	m3_download_boot((u32*) mem_start, (size_t) mem_size);
+
+	printf("M3 was booted\n");
+
+	return CMD_RET_SUCCESS;
+}
+
+static char m3_help_text[] =
+	"- M3 aux processor control\n\n"
+	"m3\n"
+	"m3 reset - Reset M3 processor\n"
+	"m3 boot  - Boot M3 processor (do dhcp download firmware first)\n"
+	"\n";
+
+U_BOOT_CMD_WITH_SUBCMDS(m3, "m3", m3_help_text,
+			U_BOOT_SUBCMD_MKENT(reset, 1, 0, m3_do_reset),
+			U_BOOT_SUBCMD_MKENT(boot,  1, 0, m3_do_boot));
