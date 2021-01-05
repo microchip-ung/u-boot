@@ -488,7 +488,7 @@ static int m3_do_reset(cmd_tbl_t *cmdtp, int flag, int argc,
 	return CMD_RET_SUCCESS;
 }
 
-static int m3_get_env(const char *name, unsigned long pval)
+static int m3_get_env(const char *name, unsigned long *pval)
 {
 	char *strval;
 
