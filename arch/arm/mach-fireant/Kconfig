@@ -45,7 +45,7 @@ config DDR_FIREANT_16BIT
 
 config FIREANT_SYMREG
 	bool "Enable symbolic register access"
-	default y
+	default n
 
 config TARGET_FIREANT_REAL
 	bool "FireAnt raw metal"
