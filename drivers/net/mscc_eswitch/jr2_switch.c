@@ -232,13 +232,13 @@ static const char * const regs_names[] = {
 	"port22", "port23", "port24", "port25", "port26", "port27", "port28",
 	"port29", "port30", "port31", "port32", "port33", "port34", "port35",
 	"port36", "port37", "port38", "port39", "port40", "port41", "port42",
-	"port43", "port44", "port45", "port46", "port47",
+	"port43", "port44", "port45", "port46", "port47", "port48",
 	"ana_ac", "ana_cl", "ana_l2", "asm", "hsio", "lrn",
 	"qfwd", "qs", "qsys", "rew", "gcb", "icpu",
 };
 
 #define REGS_NAMES_COUNT ARRAY_SIZE(regs_names) + 1
-#define MAX_PORT 48
+#define MAX_PORT 49
 
 enum jr2_ctrl_regs {
 	ANA_AC = MAX_PORT,
@@ -968,8 +968,17 @@ static int jr2_probe(struct udevice *dev)
 		phy = phy_connect(priv->ports[i].bus,
 				  priv->ports[i].phy_addr, dev,
 				  PHY_INTERFACE_MODE_NONE);
-		if (phy)
-			board_phy_config(phy);
+		if (phy) {
+			if (i != MAX_PORT - 1) {
+				board_phy_config(phy);
+			} else {
+				phy_write(phy, 0, 23, 0xba20); /* Set SGMII mode */
+				phy_write(phy, 0,  0, 0x9040); /* Reset */
+				phy_write(phy, 0,  4, 0x0de1); /* Setup ANEG */
+				phy_write(phy, 0,  9, 0x0200); /* Setup ANEG */
+				phy_write(phy, 0,  0, 0x1240); /* Restart ANEG */
+			}
+		}
 	}
 
 	return 0;

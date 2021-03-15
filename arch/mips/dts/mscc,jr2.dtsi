@@ -234,6 +234,7 @@
 			      <0x01310000 0x0100>,   // VTSS_TO_DEV_45
 			      <0x01320000 0x0100>,   // VTSS_TO_DEV_46
 			      <0x01330000 0x0100>,   // VTSS_TO_DEV_47
+			      <0x01340000 0x0100>,   // VTSS_TO_DEV_48(NPI)
 			      <0x01f00000 0x100000>, // ANA_AC
 			      <0x01d00000 0x100000>, // ANA_CL
 			      <0x01e00000 0x100000>, // ANA_L2
@@ -257,9 +258,9 @@
 				    "port34", "port35", "port36", "port37",
 				    "port38", "port39", "port40", "port41",
 				    "port42", "port43", "port44", "port45",
-				    "port46", "port47", "ana_ac", "ana_cl",
-				    "ana_l2", "asm", "hsio", "lrn", "qfwd",
-				    "qs", "qsys", "rew", "gcb", "icpu";
+				    "port46", "port47", "port48", "ana_ac",
+				    "ana_cl", "ana_l2", "asm", "hsio", "lrn",
+				    "qfwd", "qs", "qsys", "rew", "gcb", "icpu";
 			status = "okay";
 
 			ethernet-ports {
