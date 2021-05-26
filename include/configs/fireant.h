@@ -138,7 +138,7 @@
 #define CONFIG_EXTRA_ENV_SETTINGS					\
 	FIREANT_DEFAULT_MTD_ENV						\
 	FIREANT_MTD_SUPPORT_ENV						\
-	"bootargs_extra=earlycon=ns16550a,mmio32,0x600100000 loglevel=4\0" \
+	"bootargs_extra=loglevel=4\0"					\
 	"bootcmd=run " BOOTCMD_DEFAULT "\0"				\
 	"bootdelay=3\0"							\
 	"loadaddr=740000000\0"						\
