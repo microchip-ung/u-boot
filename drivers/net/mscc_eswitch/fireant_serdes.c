@@ -139,9 +139,6 @@ static vtss_rc  vtss_ant_sd10g28_reg_cfg(vtss_sd10g28_setup_struct_t *res_struct
     void *sd_lane_tgt;
     void *sd_tgt;
 
-    //cmu_num = vtss_fa_sd10g28_get_cmu(vtss_state, res_struct->cmu_sel[0],port_no);
-    //vtss_ant_sd10g28_cmu_reg_cfg(cmu_num);
-
     if(sd_type == FA_SERDES_TYPE_6G) {
         sd_tgt = VTSS_TO_SD6G_LANE(indx);
         sd_lane_tgt = VTSS_TO_SD_LANE(indx);
@@ -445,16 +442,19 @@ static vtss_rc  vtss_ant_sd10g28_reg_cfg(vtss_sd10g28_setup_struct_t *res_struct
         VTSS_D("Note: The value of sd_lane_stat pma_rst_done was 0x%x\n", value);
     }
 
-    REG_WRM(VTSS_SD10G_LANE_TARGET_LANE_34(sd_tgt),
-                VTSS_F_SD10G_LANE_TARGET_LANE_34_CFG_PD_SQ(res_struct->cfg_pd_sq[0]),
-                VTSS_M_SD10G_LANE_TARGET_LANE_34_CFG_PD_SQ);
+    REG_WRM(VTSS_SD_LANE_TARGET_SD_SER_RST(sd_lane_tgt),
+                VTSS_F_SD_LANE_TARGET_SD_SER_RST_SER_RST(0x0),
+                VTSS_M_SD_LANE_TARGET_SD_SER_RST_SER_RST);
 
+    REG_WRM(VTSS_SD_LANE_TARGET_SD_DES_RST(sd_lane_tgt),
+                VTSS_F_SD_LANE_TARGET_SD_DES_RST_DES_RST(0x0),
+                VTSS_M_SD_LANE_TARGET_SD_DES_RST_DES_RST);
 
   return rc;
 }
 
 /* This data is extracted from the MESA demo application - NPI port */
-static vtss_sd10g28_setup_struct_t sdconf = {
+static vtss_sd10g28_setup_struct_t sgmii_conf = {
 	.cmu_sel = {0x1},
 	.cfg_lane_reserve_7_0 = {0x40},
 	.cfg_txrate_1_0 = {0x3},
@@ -503,14 +503,75 @@ static vtss_sd10g28_setup_struct_t sdconf = {
 	.r_rx_pol_inv = {0x1},
 };
 
+static vtss_sd10g28_setup_struct_t qsgmii_conf = {
+	.cfg_pma_tx_ck_bitwidth_2_0 = {0x2},
+	.r_DwidthCtrl_2_0 = {0x2},
+	.cfg_pma_tx_ck_bitwidth_2_0  = {0x2},
+	.cfg_rxdiv_sel_2_0 = {0x2},
+	.cmu_sel = {0x1},
+	.cfg_lane_reserve_7_0 = {0x40},
+	.cfg_txrate_1_0 = {0x1},
+	.cfg_rxrate_1_0 = {0x1},
+	.cfg_cdrck_en = {0x1},
+	.cfg_dfe_pd = {0x1},
+	.cfg_erramp_pd = {0x1},
+	.cfg_pi_en = {0x1},
+	.cfg_summer_en = {0x1},
+	.cfg_rx_reg_pu = {0x1},
+	.cfg_en_main = {0x1},
+	.cfg_tap_main = {0x1},
+	.cfg_vga_ctrl_3_0 = {0x5},
+	.cfg_vga_cp_2_0 = { 0x0 },
+	.cfg_eq_res_3_0 = {0xa},
+	.cfg_eqR_byp = {0x1},
+	.cfg_eqC_force_3_0 = {0x8},
+	.cfg_sum_setcm_en = {0x1},
+	.cfg_itx_ipdriver_base_2_0 = {0x3},
+	.cfg_ibias_tune_reserve_5_0 = {0x30},
+	.cfg_dis_2ndOrder = {0x1},
+	.cfg_pi_ext_dac_23_16 = {0x20},
+	.cfg_iscan_ext_dac_7_0 = {0x89},
+	.cfg_cdr_kf_gen1_2_0 = {0x1},
+	.cfg_cdr_kf_gen2_2_0 = {0x1},
+	.cfg_cdr_kf_gen3_2_0 = {0x1},
+	.cfg_cdr_kf_gen4_2_0 = {0x1},
+	.r_cdr_m_gen1_7_0 = {0x4},
+	.cfg_pi_bw_gen1_3_0 = {0x5},
+	.cfg_pi_bw_gen2 = {0x5},
+	.cfg_pi_bw_gen3 = {0x5},
+	.cfg_pi_bw_gen4 = {0x5},
+	.cfg_pi_ext_dac_7_0 = {0x3},
+	.cfg_mp_max_3_0 = {0x1},
+	.cfg_alos_thr_3_0 = {0x3},
+	.cfg_predrv_slewrate_1_0 = {0x3},
+	.r_cdr_m_gen2_7_0 = {0x2},
+	.r_cdr_m_gen3_7_0 = {0x2},
+	.r_cdr_m_gen4_7_0 = {0x2},
+	.cfg_oscal_afe = {0x1},
+	.cfg_resetb_oscal_afe = {0x0, 0x1},
+	.cfg_McntMaxVal_4_0 = {0xf},
+	.cfg_ncntMaxVal_7_0 = {0x20},
+	.cfg_ncntMaxVal_10_8 = {0x6},
+	.cfg_ssc_en = {0x1},
+	.r_rx_pol_inv = {0x1},
+};
+
 void fireant_serdes_port_init(int port,
-			      u32 mac_type,
-			      u32 serdes_type,
-			      u32 serdes_idx)
+							  u32 mac_type,
+							  u32 serdes_type,
+							  u32 serdes_idx)
 {
+	static vtss_sd10g28_setup_struct_t *sd_conf;
+
 	debug("Initializing port %d, serdes %d # %d\n",
 	      port, serdes_type, serdes_idx);
-	vtss_ant_sd10g28_reg_cfg(&sdconf, port, serdes_type, serdes_idx);
+
+		if (serdes_type == FA_SERDES_TYPE_6G)
+			sd_conf = &sgmii_conf;
+		else
+			sd_conf = &qsgmii_conf;
+
+		vtss_ant_sd10g28_reg_cfg(sd_conf, port, serdes_type, serdes_idx);
 }
 
 void fireant_serdes_cmu_init(void)

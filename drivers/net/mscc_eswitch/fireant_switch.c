@@ -150,6 +150,7 @@ enum fireant_ctrl_regs {
 #define  DEV1G_DEV_RST_CTRL_SPEED_SEL(x)         (GENMASK(22,20) & ((x) << 20))
 #define  DEV1G_DEV_RST_CTRL_USX_PCS_TX_RST       BIT(17)
 #define  DEV1G_DEV_RST_CTRL_USX_PCS_RX_RST       BIT(16)
+#define  DEV1G_DEV_RST_CTRL_PCS_TX_RST           BIT(12)
 #define ANA_CL_VLAN_CTRL(base, gi)        SWITCHREG_IX(base,0x8000,gi,128,0,8)
 #define  ANA_CL_VLAN_CTRL_VLAN_AWARE_ENA         BIT(19)
 #define  ANA_CL_VLAN_CTRL_VLAN_POP_CNT(x)        (GENMASK(18,17) & ((x) << 17))
@@ -177,10 +178,14 @@ enum fireant_ctrl_regs {
 #define  PORT_CONF_DEV5G_MODES_P64_SGMII           BIT(12)
 #define  PORT_CONF_DEV5G_MODES_P0_11		   GENMASK(11,0)
 #define PORT_CONF_DEV10G_MODES(base)      SWITCHREG(base, 0x1)
+#define PORT_CONF_QSGMII_ENA(base)      SWITCHREG(base, 0x3)
+#define PORT_CONF_USGMII_CFG(base, gi)        SWITCHREG_IX(base,0x12,gi,2,0,0)
+
 #define DSM_DEV_TX_STOP_WM_CFG(base, ri)  SWITCHREG(base, 0x159 + (ri))
 #define  DSM_DEV_TX_STOP_WM_CFG_DEV10G_SHADOW_ENA  BIT(8)
 #define ANA_L3_VLAN_CTRL(base)            SWITCHREG(base, 0x1e211)
 #define ANA_L3_VLAN_CFG(base, gi)         SWITCHREG_IX(base,0x0,gi,16,0,2)
+
 
 static const unsigned long fireant_regs_qs[] = {
 	[MSCC_QS_XTR_RD] = 0x8,
@@ -285,6 +290,7 @@ static bool has_link(struct fireant_private *priv, int port)
 		val = readl(DEV1G_PCS1G_ANEG_STATUS(priv->regs[port]));
 		mask = DEV1G_PCS1G_ANEG_STATUS_ANEG_COMPLETE;
 	}
+
 	return !!(val & mask);
 }
 
@@ -340,12 +346,38 @@ static void fireant_switch_config(struct fireant_private *priv)
 	/* Enable all 10G ports */
 	writel(0xFFF, PORT_CONF_DEV10G_MODES(priv->regs[PORT_CONF]));
 
-	/* Enable shadow 10G interfaces */
+
 	for (i = 0; i < MAX_PORT; i++) {
 		struct fireant_phy_port *p = &priv->ports[i];
+		/* Enable 10G shadow interfaces */
 		if (p->active)
 			setbits_le32(DSM_DEV_TX_STOP_WM_CFG(priv->regs[DSM], i),
 				     DSM_DEV_TX_STOP_WM_CFG_DEV10G_SHADOW_ENA);
+
+		/* Enable shadow 5G interfaces */
+		if (p->active && (p->serdes_args[SERDES_ARG_MAC_TYPE] == IF_QSGMII) && (i < 12))
+			setbits_le32(PORT_CONF_DEV5G_MODES(priv->regs[PORT_CONF]), BIT(i));
+
+		/* MUXing for QSGMII */
+		if (p->active && (p->serdes_args[SERDES_ARG_MAC_TYPE] == IF_QSGMII)) {
+			setbits_le32(PORT_CONF_QSGMII_ENA(priv->regs[PORT_CONF]), BIT((i - i % 4) / 4));
+		}
+
+		if (p->active && (p->serdes_args[SERDES_ARG_MAC_TYPE] == IF_QSGMII)) {
+			if ((i / 4 % 2) == 0) {
+				/* Affects d0-d3,d8-d11..d40-d43 */
+				writel(0x332, PORT_CONF_USGMII_CFG(priv->regs[PORT_CONF], i/8));
+			}
+		}
+
+		if (p->active && (p->serdes_args[SERDES_ARG_MAC_TYPE] == IF_QSGMII)) {
+			u32 p = (i / 4) * 4;
+			for (u32 cnt = 0; cnt < 4; cnt++) {
+				/* Must take the PCS out of reset for all 4 QSGMII instances */
+				clrbits_le32(DEV1G_DEV_RST_CTRL(priv->regs[p + cnt]),
+							 DEV1G_DEV_RST_CTRL_PCS_TX_RST);
+			}
+		}
 	}
 
 	/* Init (all) CMUs */
@@ -469,10 +501,11 @@ static void fireant_port_init(struct fireant_private *priv, int port, u32 mac_if
 	       DEV1G_MAC_ENA_CFG_RX_ENA,
 	       DEV1G_MAC_ENA_CFG(regs));
 
+
 	/* Enable sgmii_mode_ena */
 	writel(DEV1G_PCS1G_MODE_CFG_SGMII_MODE_ENA, DEV1G_PCS1G_MODE_CFG(regs));
 
-	if (mac_if == IF_SGMII) {
+	if (mac_if == IF_SGMII || IF_QSGMII) {
 		/*
 		 * Clear sw_resolve_ena(bit 0) and set adv_ability to
 		 * something meaningful just in case
@@ -499,6 +532,7 @@ static void fireant_port_init(struct fireant_private *priv, int port, u32 mac_if
 	       DEV1G_DEV_RST_CTRL_USX_PCS_TX_RST |
 	       DEV1G_DEV_RST_CTRL_USX_PCS_RX_RST,
 	       DEV1G_DEV_RST_CTRL(regs));
+
 
 #if defined(CONFIG_VLAN_ENABLE)
 	/* Make VLAN aware for CPU traffic */
@@ -656,7 +690,7 @@ static int fireant_start(struct udevice *dev)
 	struct fireant_private *priv = dev_get_priv(dev);
 	struct eth_pdata *pdata = dev_get_platdata(dev);
 	const u8 mac[ETH_ALEN] = {0xff, 0xff, 0xff, 0xff, 0xff, 0xff};
-	int i, ret;
+	int i, ret, phy_ok = 0, ret_err = 0;
 
 	debug("%s\n", __FUNCTION__);
 
@@ -681,20 +715,23 @@ static int fireant_start(struct udevice *dev)
 				/* Start up the PHY */
 				ret = phy_startup(phy);
 				if (ret) {
-					printf("Could not initialize PHY %s\n",
-					       phy->dev->name);
-					return ret;
+					printf("Could not initialize PHY %s (port %d)\n",
+						   phy->dev->name, i);
+					ret_err = ret;
+					continue; /* try all phys */
+				} else {
+					phy_ok = 1;
+					if (i == NPI_PORT)
+						printf("NPI Port: ");
+					else
+						printf("Port %3d: ", i);
+
+					printf("%s (internal)\n", has_link(priv, i) ? "Up" : "Down");
 				}
 			}
-
-			if (i == NPI_PORT)
-				printf("NPI Port: ");
-			else
-				printf("Port %3d: ", i);
-			printf("%s\n", has_link(priv, i) ? "Up" : "Down");
 		}
 
-	return 0;
+	return phy_ok ? 0 : ret_err;
 }
 
 static void fireant_stop(struct udevice *dev)
@@ -789,6 +826,7 @@ static void add_port_entry(struct fireant_private *priv, size_t index,
 	      bus ? bus->name : "(none)", phy_addr,
 	      serdes_args[SERDES_ARG_SERDES] == FA_SERDES_TYPE_6G ? "6g" : "10g",
 	      serdes_args[SERDES_ARG_SER_IDX]);
+
 	priv->ports[index].active = true;
 	priv->ports[index].phy_addr = phy_addr;
 	priv->ports[index].bus = bus;
@@ -886,6 +924,12 @@ static int fireant_probe(struct udevice *dev)
 		add_port_entry(priv, i, phy_addr, bus, serdes_args);
 	}
 
+#if defined(CONFIG_DDR_FIREANT_PCB135)
+	// Take pcb135 out of reset
+	writel(0x83000, MSCC_DEVCPU_GCB_GPIO_OE);
+	writel(0x80000, MSCC_DEVCPU_GCB_GPIO_OUT_CLR);
+	writel(0x80000, MSCC_DEVCPU_GCB_GPIO_OUT_SET);
+#endif
 	for (i = 0; i < MAX_PORT; i++) {
 		struct phy_device *phy;
 
@@ -897,10 +941,22 @@ static int fireant_probe(struct udevice *dev)
 		phy = phy_connect(priv->ports[i].bus,
 				  priv->ports[i].phy_addr, dev,
 				  PHY_INTERFACE_MODE_NONE);
+
 		if (phy) {
 			debug("%s: PHY %s %s\n", __FUNCTION__, phy->bus->name, phy->drv->name);
 			priv->ports[i].phy = phy;
-			board_phy_config(phy);
+
+			if (i == NPI_PORT) {
+				board_phy_config(phy);
+			} else {
+#if defined(CONFIG_DDR_FIREANT_PCB135)
+				/* configure Indy phy (into QSGMII mode). Elise phy not supported */
+				phy_write(phy, 0, 0x16, 5);
+				phy_write(phy, 0, 0x17, 0x13);
+				phy_write(phy, 0, 0x16, 0x4005);
+				phy_write(phy, 0, 0x17, 0x20);
+#endif
+			}
 		} else
 			debug("%s: No driver\n", __FUNCTION__);
 	}

@@ -13,5 +13,6 @@
 /* similar with phy_interface_t */
 #define	IF_SGMII	1
 #define	IF_SGMII_CISCO	2
+#define	IF_QSGMII	3
 
 #endif
