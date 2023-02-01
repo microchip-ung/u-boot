@@ -28,7 +28,7 @@ LEAF(lowlevel_init)
 	jal	vcoreiii_tlb_init
 	 nop
 
-#ifdef CONFIG_SOC_LUTON
+#if defined(CONFIG_SOC_LUTON) || defined(CONFIG_SOC_SERVALT)
 	jal	pll_init
 	 nop
 #endif
