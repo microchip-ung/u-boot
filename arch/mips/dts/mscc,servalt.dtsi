@@ -3,6 +3,8 @@
  * Copyright (c) 2018 Microsemi Corporation
  */
 
+#include <configs/vcoreiii.h>
+
 / {
 	#address-cells = <1>;
 	#size-cells = <1>;
@@ -34,19 +36,23 @@
 	cpu_clk: cpu-clock {
 		compatible = "fixed-clock";
 		#clock-cells = <0>;
-		clock-frequency = <500000000>;
+		clock-frequency = <CPU_CLOCK_RATE>;
 	};
 
 	sys_clk: sys-clk {
-		compatible = "fixed-clock";
+		compatible = "fixed-factor-clock";
 		#clock-cells = <0>;
-		clock-frequency = <250000000>;
+		clocks = <&cpu_clk>;
+		clock-div = <2>;
+		clock-mult = <1>;
 	};
 
 	ahb_clk: ahb-clk {
-		compatible = "fixed-clock";
+		compatible = "fixed-factor-clock";
 		#clock-cells = <0>;
-		clock-frequency = <250000000>;
+		clocks = <&cpu_clk>;
+		clock-div = <2>;
+		clock-mult = <1>;
 	};
 
 	ahb {

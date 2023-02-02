@@ -31,6 +31,10 @@ int ft_board_setup(void *blob, bd_t *bd)
 			(void) fdt_setprop(blob, node, "mac-address", &mac_addr, 6);
 	}
 
+#if defined(CONFIG_SOC_SERVALT)
+	/* Try to update the Linux cpu clock (for backwards compatibility) */
+	do_fixup_by_path_u32(blob, "/cpu-clock", "clock-frequency", CPU_CLOCK_RATE, 1);
+#endif
 	return 0;
 }
 #endif
