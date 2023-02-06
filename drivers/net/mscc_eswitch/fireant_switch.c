@@ -268,12 +268,12 @@ static void hexdump(u8 *buf, int len)
 #endif
 }
 
-static int ram_init(u32 val, void __iomem *addr)
+static int ram_init(void __iomem *addr)
 {
-	writel(val, addr);
+	writel(BIT(1), addr);
 
 	if (wait_for_bit_le32(addr, BIT(1), false, 2000, false)) {
-		printf("Timeout in memory reset, reg = 0x%08x\n", val);
+		printf("Timeout in memory reset, addr: 0x%08x = 0x%08x\n", addr, readl(addr));
 		return 1;
 	}
 
@@ -299,14 +299,14 @@ static int fireant_switch_init(struct fireant_private *priv)
 	debug("%s\n", __FUNCTION__);
 
 	/* Initialize memories */
-	ram_init(0x3, QSYS_RAM_INIT(priv->regs[QSYS]));
-	ram_init(0x3, ASM_RAM_INIT(priv->regs[ASM]));
-	ram_init(0x3, ANA_AC_RAM_INIT(priv->regs[ANA_AC]));
-	ram_init(0x3, REW_RAM_INIT(priv->regs[REW]));
-	ram_init(0x3, DSM_RAM_INIT(priv->regs[DSM]));
-	ram_init(0x3, EACL_RAM_INIT(priv->regs[EACL]));
-	ram_init(0x3, VCAP_SUPER_RAM_INIT(priv->regs[VCAP_SUPER]));
-	ram_init(0x3, VOP_RAM_INIT(priv->regs[VOP]));
+	ram_init(QSYS_RAM_INIT(priv->regs[QSYS]));
+	ram_init(ASM_RAM_INIT(priv->regs[ASM]));
+	ram_init(ANA_AC_RAM_INIT(priv->regs[ANA_AC]));
+	ram_init(REW_RAM_INIT(priv->regs[REW]));
+	ram_init(DSM_RAM_INIT(priv->regs[DSM]));
+	ram_init(EACL_RAM_INIT(priv->regs[EACL]));
+	ram_init(VCAP_SUPER_RAM_INIT(priv->regs[VCAP_SUPER]));
+	ram_init(VOP_RAM_INIT(priv->regs[VOP]));
 
 	/* Reset counters */
 	writel(0x1, ANA_AC_STAT_PORT_STAT_RESET(priv->regs[ANA_AC]));
