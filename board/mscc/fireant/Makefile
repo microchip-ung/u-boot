@@ -1,1 +1,1 @@
-obj-y	:= fireant.o
+obj-y	:= fireant.o dram.o

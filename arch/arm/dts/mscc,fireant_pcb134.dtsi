@@ -5,6 +5,7 @@
 
 /dts-v1/;
 #include "mscc,fireant_pcb.dtsi"
+#include "mscc,fireant_ddr4.dtsi"
 #include <dt-bindings/mscc/fireant_data.h>
 
 &gpio {

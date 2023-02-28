@@ -12,20 +12,15 @@
 #include <debug_uart.h>
 #include <spi.h>
 #include <asm/sections.h>
-#include <env_internal.h>
-#include <command.h>
 
 #include "mscc_fa_regs_devcpu_gcb.h"
 #include "mscc_fa_regs_cpu.h"
-#include "mscc_fa_regs_subcpu_sys_cfg.h"
-
-#include "fa_helpers.h"
+#include "mscc_fa_regs_hsiowrap.h"
 
 DECLARE_GLOBAL_DATA_PTR;
 
 enum {
-	BOARD_TYPE_PCB125 = 0xAABBEE00,
-	BOARD_TYPE_PCB134,
+	BOARD_TYPE_PCB134 = 134,
 	BOARD_TYPE_PCB135,
 };
 
@@ -162,21 +157,15 @@ int print_cpuinfo(void)
 	return 0;
 }
 
-int dram_init(void)
-{
-	gd->ram_size = PHYS_SDRAM_1_SIZE;
-	debug("gd: %08lx, Ram size %08llx\n", (unsigned long)gd, gd->ram_size);
-	return 0;
-}
-
 #if defined(CONFIG_ARCH_MISC_INIT)
 int arch_misc_init(void)
 {
 #if defined(CONFIG_ARMV8_MULTIENTRY)
-	u64 r_start = (u64) _start;
+	u64 r_start = (u64)_start;
+
 	debug("Enable CPU1: Start at 0x%08llx\n", r_start);
-	writel((u32) ((r_start >> 0) >> 2), MSCC_CPU_CPU1_RVBAR_LSB);
-	writel((u32) ((r_start >> 32) >> 2), MSCC_CPU_CPU1_RVBAR_MSB);
+	writel((u32)((r_start >> 0) >> 2), MSCC_CPU_CPU1_RVBAR_LSB);
+	writel((u32)((r_start >> 32) >> 2), MSCC_CPU_CPU1_RVBAR_MSB);
 	debug("Reset vector: 0x%08x:0x%08x\n",
 	      readl(MSCC_CPU_CPU1_RVBAR_MSB),
 	      readl(MSCC_CPU_CPU1_RVBAR_LSB));
@@ -202,6 +191,7 @@ int arch_misc_init(void)
 static inline void spi_set_owner(u32 cs)
 {
 	u32 owbits;
+
 	if (spi2mask & BIT(cs)) {
 		owbits = SPI_OWNER_SPI2_MASK;
 	} else {
@@ -215,6 +205,7 @@ static inline void spi_set_owner(u32 cs)
 static void spi_manage_init(struct udevice *dev)
 {
 	struct udevice *paren = dev_get_parent(dev);
+
 	spi2mask = dev_read_u32_default(paren, "interface-mapping-mask", 0);
 	debug("spi2mask = %08x\n", spi2mask);
 }
@@ -223,6 +214,7 @@ void external_cs_manage(struct udevice *dev, bool nen)
 {
 	bool enable = !nen;
 	u32 cs = spi_chip_select(dev);
+
 	if (!spi_cs_init) {
 		spi_manage_init(dev);
 		spi_cs_init = true;
@@ -267,32 +259,87 @@ void external_cs_manage(struct udevice *dev, bool nen)
 
 static void do_board_detect(void)
 {
-	debug("ptr %p, val 0x%08lx\n",
-	      &gd->board_type, gd->board_type);
-#if defined (CONFIG_DDR_FIREANT_PCB125)
-	gd->board_type = BOARD_TYPE_PCB125;
-#elif defined (CONFIG_DDR_FIREANT_PCB134)
-	gd->board_type = BOARD_TYPE_PCB134;
-#elif defined (CONFIG_DDR_FIREANT_PCB135)
-	gd->board_type = BOARD_TYPE_PCB135;
-#else
-#error Unknown board type
-#endif
+	int testgpio = 20;
+	u32 val;
+
+	/* Enable pull-down to test for NC GPIO20 on PCB135 */
+	clrsetbits_le32(MSCC_HSIOWRAP_GPIO_CFG(testgpio),
+			MSCC_F_HSIOWRAP_GPIO_CFG_G_PU(1),
+			MSCC_F_HSIOWRAP_GPIO_CFG_G_PD(1));
+
+	/* Settle delay */
+	mdelay(1);
+
+	val = readl(MSCC_DEVCPU_GCB_GPIO_IN);
+
+	/* GPIO20 has extern pull-down, so will still be high */
+	if (val & BIT(testgpio))
+		gd->board_type = BOARD_TYPE_PCB134;
+	else
+		gd->board_type = BOARD_TYPE_PCB135;
+
+	/* Reset to default - pull-up */
+	clrsetbits_le32(MSCC_HSIOWRAP_GPIO_CFG(testgpio),
+			MSCC_F_HSIOWRAP_GPIO_CFG_G_PD(1),
+			MSCC_F_HSIOWRAP_GPIO_CFG_G_PU(1));
 }
+
+#if defined(CONFIG_MULTI_DTB_FIT)
+int board_fit_config_name_match(const char *name)
+{
+#if defined(CONFIG_MMC_SDHCI)
+#define PCB_SUFFIX "_emmc"
+#else
+#define PCB_SUFFIX "_nand"
+#endif
+	if (gd->board_type == BOARD_TYPE_PCB134 &&
+	    strcmp(name, "fireant_pcb134" PCB_SUFFIX) == 0)
+		return 0;
+
+	if (gd->board_type == BOARD_TYPE_PCB135 &&
+	    strcmp(name, "fireant_pcb135" PCB_SUFFIX) == 0)
+		return 0;
+
+	return -1;
+#undef PCB_SUFFIX
+}
+#endif
 
 int board_init(void)
 {
 	debug("Board init\n");
-	do_board_detect();
 
 	/* CS0 alone on boot master region 0 - SPI NOR flash */
-	writel((u16) ~BIT(0), MSCC_DEVCPU_GCB_SPI_MASTER_SS0_MASK);
+	writel((u16)~BIT(0), MSCC_DEVCPU_GCB_SPI_MASTER_SS0_MASK);
 
-        /* LED setup */
+	/* LED setup */
 	if (IS_ENABLED(CONFIG_LED))
 		led_default_state();
 
 	return 0;
+}
+
+int board_late_init(void)
+{
+#if defined(CONFIG_MMC_SDHCI)
+#define PCB_SUFFIX "_emmc"
+#else
+#define PCB_SUFFIX ""
+#endif
+	if (env_get("pcb"))
+		return 0;	/* Overridden, it seems */
+	switch (gd->board_type) {
+	case BOARD_TYPE_PCB134:
+		env_set("pcb", "pcb134" PCB_SUFFIX);
+		break;
+	case BOARD_TYPE_PCB135:
+		env_set("pcb", "pcb135" PCB_SUFFIX);
+		break;
+	default:
+		env_set("pcb", "unknown");
+	}
+	return 0;
+#undef PCB_SUFFIX
 }
 
 #define EARLY_CACHE
@@ -319,6 +366,17 @@ static inline void early_mmu_setup(void)
 }
 #endif
 
+void *board_fdt_blob_setup(void)
+{
+	/* By default, FDT is at end of image */
+	void *fdt = (void *)&_end;
+
+	/* Detect board - this happens *VERY* early in boot process */
+	do_board_detect();
+
+	return fdt;
+}
+
 int arch_cpu_init(void)
 {
 	/*
@@ -339,12 +397,6 @@ int arch_cpu_init(void)
 	set_sctlr(get_sctlr() | CR_C);
 	printch('c');
 #endif
-
-	/* Mysterious CTX init...  */
-	writel(0, 0x600109008);	/* Low */
-	writel(0, 0x60010900C);	/* Hi */
-	writel(1, 0x600109000);	/* Enable */
-	printch('t');
 
 	return 0;
 }
@@ -398,7 +450,7 @@ void enable_caches(void)
 void boot0(void)
 {
 	/* Speed up Flash reads */
-        clrsetbits_le32(MSCC_CPU_SPI_MST_CFG,
+	clrsetbits_le32(MSCC_CPU_SPI_MST_CFG,
 			MSCC_M_CPU_SPI_MST_CFG_CLK_DIV |
 			MSCC_M_CPU_SPI_MST_CFG_FAST_READ_ENA,
 			MSCC_F_CPU_SPI_MST_CFG_CLK_DIV(28) | /* 250Mhz/X */
@@ -410,7 +462,11 @@ void boot0(void)
 	debug_uart_init();
 
 	printch('*');
-	ddr_setup();
+
+	/* Init armv8 timer ticks  */
+	writel(0, 0x600109008);	/* Low */
+	writel(0, 0x60010900C);	/* Hi */
+	writel(1, 0x600109000);	/* Enable */
 
 	/* Release GIC reset */
 	clrbits_le32(MSCC_CPU_RESET, MSCC_M_CPU_RESET_GIC_RST);
@@ -427,6 +483,7 @@ static int on_filesize(const char *name, const char *value, enum env_op op,
 
 	return 0;
 }
+
 U_BOOT_ENV_CALLBACK(filesize, on_filesize);
 
 // Helper for MMC backup image
@@ -441,11 +498,12 @@ static int on_mmc_cur(const char *name, const char *value, enum env_op op,
 
 	return 0;
 }
+
 U_BOOT_ENV_CALLBACK(mmc_cur, on_mmc_cur);
 
 // Helper for NAND backup image
 static int on_nand_cur(const char *name, const char *value, enum env_op op,
-		      int flags)
+		       int flags)
 {
 	ulong nand_cur = simple_strtoul(value, NULL, 16);
 
@@ -455,81 +513,5 @@ static int on_nand_cur(const char *name, const char *value, enum env_op op,
 
 	return 0;
 }
+
 U_BOOT_ENV_CALLBACK(nand_cur, on_nand_cur);
-
-static void m3_download_boot(u32 *m3_image, size_t image_len)
-{
-	u32 *m3_code = (u32*) PHYS_SRAM_ADDR;
-	int i, j;
-
-	/* Download M3 */
-	j = (3 + image_len) / 4;
-	for (i = 0; i < j; i++)
-		writel(m3_image[i], &m3_code[i]);
-	clrsetbits_le32(MSCC_SUBCPU_SYS_CFG_GENERAL_CTRL,
-			MSCC_M_SUBCPU_SYS_CFG_GENERAL_CTRL_BOOT_MODE_ENA,
-			MSCC_X_SUBCPU_SYS_CFG_GENERAL_CTRL_BOOT_MODE_ENA(false));
-	/* Read back to enable */
-	(void) readl(MSCC_SUBCPU_SYS_CFG_GENERAL_CTRL);
-	/* Enable M3 */
-	writel(MSCC_F_CPU_SUBCPU_SYS_CFG_SUBCPU_SYS_RST_FORCE_PROT_AMBA(true),
-	       MSCC_CPU_SUBCPU_SYS_CFG);
-}
-
-static int m3_do_reset(cmd_tbl_t *cmdtp, int flag, int argc,
-		       char *const argv[])
-{
-	/* Disable M3 */
-	writel(MSCC_F_CPU_SUBCPU_SYS_CFG_SUBCPU_SYS_RST_FORCE_PROT_AMBA(true) |
-	       MSCC_F_CPU_SUBCPU_SYS_CFG_SUBCPU_SYS_RST_FORCE(true),
-	       MSCC_CPU_SUBCPU_SYS_CFG);
-
-	printf("M3 was reset\n");
-
-	return CMD_RET_SUCCESS;
-}
-
-static int m3_get_env(const char *name, unsigned long *pval)
-{
-	char *strval;
-
-	strval = env_get(name);
-	if (!strval)
-		return -ENOENT;
-
-	return strict_strtoul(strval, 16, pval);
-}
-
-static int m3_do_boot(cmd_tbl_t *cmdtp, int flag, int argc,
-		      char *const argv[])
-{
-	ulong mem_start, mem_size;
-
-	if (m3_get_env("fileaddr", &mem_start) < 0 ||
-	    m3_get_env("filesize", &mem_size) < 0) {
-		printf("'fileaddr' and 'filesize' must be set. Start downloading firmware (dhcp)\n");
-		return -ENOENT;
-	}
-
-	if (mem_size == 0UL || mem_size > (ulong) SZ_64K) {
-		printf("Code size must be > 0 and 64K: %ld (%lx)\n", mem_size, mem_size);
-		return CMD_RET_FAILURE;
-	}
-
-	m3_download_boot((u32*) mem_start, (size_t) mem_size);
-
-	printf("M3 was booted\n");
-
-	return CMD_RET_SUCCESS;
-}
-
-static char m3_help_text[] =
-	"- M3 aux processor control\n\n"
-	"m3\n"
-	"m3 reset - Reset M3 processor\n"
-	"m3 boot  - Boot M3 processor (do dhcp download firmware first)\n"
-	"\n";
-
-U_BOOT_CMD_WITH_SUBCMDS(m3, "m3", m3_help_text,
-			U_BOOT_SUBCMD_MKENT(reset, 1, 0, m3_do_reset),
-			U_BOOT_SUBCMD_MKENT(boot,  1, 0, m3_do_boot));

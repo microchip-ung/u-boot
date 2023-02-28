@@ -20,13 +20,14 @@
 #define CONFIG_SYS_CBSIZE               SZ_1K
 #define CONFIG_ENV_SIZE                 SZ_8K
 
-#if defined(CONFIG_ENV_IS_IN_SPI_FLASH) && !defined(CONFIG_ENV_OFFSET)
+#if defined(CONFIG_ENV_IS_IN_SPI_FLASH)
 #define CONFIG_ENV_OFFSET               SZ_1M
 #define CONFIG_ENV_SECT_SIZE		SZ_256K
 
 #define CONFIG_SYS_REDUNDAND_ENVIRONMENT
 #define CONFIG_ENV_SIZE_REDUND		CONFIG_ENV_SIZE
 #define CONFIG_ENV_OFFSET_REDUND        (CONFIG_ENV_OFFSET + CONFIG_ENV_SECT_SIZE)
+
 #endif
 
 #define PHYS_SPI			0x000000000
@@ -42,7 +43,7 @@
 #define CONFIG_SYS_SDRAM_BASE		VIRT_SDRAM_1
 #define CONFIG_SYS_LOAD_ADDR		(VIRT_SDRAM_1 + (PHYS_SDRAM_1_SIZE/2))
 
-#define CONFIG_SYS_INIT_SP_ADDR         (PHYS_DDR + SZ_128M)
+#define CONFIG_SYS_INIT_SP_ADDR         BOOT0_SP_ADDR
 
 /* Size of malloc() pool */
 #define CONFIG_SYS_MALLOC_LEN		(CONFIG_ENV_SIZE + SZ_8M)
@@ -77,8 +78,15 @@
 #define FIREANT_DEFAULT_MTD_ENV    /* Go away */
 #endif
 
+#define ENV_PCB		"pcb:sc,pcb_rev:do,"
+
+/* Env (pcb) is setup by board code */
+#define CONFIG_BOARD_LATE_INIT
+#define CONFIG_ENV_VARS_UBOOT_RUNTIME_CONFIG
+
+#define CONFIG_OF_BOARD_SETUP   /* Need to inject misc board stuff */
+
 #if defined(CONFIG_MMC_SDHCI)
-#define PCB_SUFFIX "_emmc"
 #define FIREANT_MTD_SUPPORT_ENV						\
 	"mmcaddr=760000000\0"						\
 	"mmc_cur=1\0"							\
@@ -101,10 +109,9 @@
 	"name=Boot0,size=1024MiB,type=linux;"				\
 	"name=Boot1,size=1024MiB,type=linux;"				\
 	"name=Data,size=1536MiB,type=linux\0"
-#define CONFIG_ENV_CALLBACK_LIST_STATIC "filesize:filesize,mmc_cur:mmc_cur,"
+#define CONFIG_ENV_CALLBACK_LIST_STATIC ENV_PCB "filesize:filesize,mmc_cur:mmc_cur,"
 #define BOOTCMD_DEFAULT "mmc_boot"
 #else
-#define PCB_SUFFIX ""
 #define FIREANT_MTD_SUPPORT_ENV						\
 	"nand_cur=0\0"							\
 	"nand_bak=1\0"							\
@@ -121,18 +128,8 @@
 	"nand_tryboot=run nandload"					\
 	";setenv mtdroot ubi.mtd=Boot${nand_cur},2048 ${nand_mtdroot}"	\
 	";run ramboot\0"
-#define CONFIG_ENV_CALLBACK_LIST_STATIC "nand_cur:nand_cur,"
+#define CONFIG_ENV_CALLBACK_LIST_STATIC ENV_PCB "nand_cur:nand_cur,"
 #define BOOTCMD_DEFAULT "nand_boot"
-#endif
-
-#if defined (CONFIG_DDR_FIREANT_PCB125)
-#define FIREANT_PCB "pcb125" PCB_SUFFIX
-#elif defined (CONFIG_DDR_FIREANT_PCB134)
-#define FIREANT_PCB "pcb134" PCB_SUFFIX
-#elif defined (CONFIG_DDR_FIREANT_PCB135)
-#define FIREANT_PCB "pcb135" PCB_SUFFIX
-#else
-#error Unknown board type
 #endif
 
 #define CONFIG_EXTRA_ENV_SETTINGS					\
@@ -143,7 +140,6 @@
 	"bootdelay=3\0"							\
 	"loadaddr=740000000\0"						\
 	"console=ttyS0,115200n8\0"					\
-	"pcb=" FIREANT_PCB "\0"						\
 	"ramboot=run setup; bootm #${pcb}\0"				\
 	"rootargs=root=/dev/ram0 rw rootfstype=squashfs\0"		\
 	"setup=setenv bootargs console=${console} ${mtdparts}"		\

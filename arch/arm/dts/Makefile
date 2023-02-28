@@ -196,7 +196,6 @@ dtb-$(CONFIG_ARCH_MVEBU) +=			\
 	armada-xp-crs305-1g-4s.dtb
 
 dtb-$(CONFIG_TARGET_FIREANT) += \
-	fireant_pcb125.dtb \
 	fireant_pcb134_nand.dtb \
 	fireant_pcb134_emmc.dtb \
 	fireant_pcb135_nand.dtb \

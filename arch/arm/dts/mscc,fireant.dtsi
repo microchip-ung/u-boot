@@ -79,6 +79,12 @@
 		#size-cells = <1>;
 		ranges;
 
+		ddr: ddr@0600107000 {
+			compatible = "microchip,ddr-umctl";
+			microchip,mem-speed = <416>;
+			microchip,mem-size = <0x80000000>;
+		};
+
 		uart0: serial@600100000 {
 			pinctrl-0 = <&uart_pins>;
 			pinctrl-names = "default";
