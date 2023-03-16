@@ -24,15 +24,11 @@
 #endif
 
 #if !defined(VERBOSE)
-# define VERBOSE(x...)
+# define VERBOSE(...)
 #endif
 
 #if !defined(NOTICE)
 # define NOTICE(...) printf(__VA_ARGS__)
-#endif
-
-#if !defined(TRACE)
-# define TRACE(...) // printf(__VA_ARGS__)
 #endif
 
 #if !defined(PANIC)
