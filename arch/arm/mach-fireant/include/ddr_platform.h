@@ -28,11 +28,11 @@
 #endif
 
 #if !defined(NOTICE)
-# define NOTICE(x...)
+# define NOTICE(...) printf(__VA_ARGS__)
 #endif
 
 #if !defined(TRACE)
-# define TRACE(s)
+# define TRACE(...) // printf(__VA_ARGS__)
 #endif
 
 #if !defined(PANIC)
