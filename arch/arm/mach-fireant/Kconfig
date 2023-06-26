@@ -1,7 +1,0 @@
-config SYS_SDRAM_SIZE
-        hex "Size of SDRAM"
-	default 0x80000000
-
-config TARGET_FIREANT_REAL
-	bool "FireAnt raw metal"
-	default y
