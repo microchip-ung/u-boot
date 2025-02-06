@@ -658,6 +658,7 @@ static inline void hal_vcoreiii_ddr_reset_release(void)
 static inline void hal_vcoreiii_ddr_failed(void)
 {
 	register u32 memphy_cfg = readl(BASE_CFG + ICPU_MEMPHY_CFG);
+	register u32 reset;
 
 	/* Do a fifo reset and start over */
 	writel(memphy_cfg | ICPU_MEMPHY_CFG_PHY_FIFO_RST,
@@ -666,6 +667,11 @@ static inline void hal_vcoreiii_ddr_failed(void)
 	       BASE_CFG + ICPU_MEMPHY_CFG);
 	writel(memphy_cfg | ICPU_MEMPHY_CFG_PHY_FIFO_RST,
 	       BASE_CFG + ICPU_MEMPHY_CFG);
+
+	/* Reset via the instruction cache as we do not have any DDR */
+	reset = KSEG0ADDR(_machine_restart);
+	icache_lock((void *)reset, 128);
+	asm volatile ("jr %0"::"r" (reset));
 }
 
 static inline void hal_vcoreiii_ddr_verified(void)
