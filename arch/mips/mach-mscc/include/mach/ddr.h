@@ -440,7 +440,12 @@ static inline void hal_vcoreiii_ddr_failed(void)
 static inline void hal_vcoreiii_ddr_failed(void)
 {
 	writel(0, BASE_CFG + ICPU_RESET);
-	writel(PERF_SOFT_RST_SOFT_CHIP_RST, BASE_CFG + PERF_SOFT_RST);
+	PAUSE();
+	writel(ICPU_RESET_MEM_RST_FORCE, BASE_CFG + ICPU_RESET);
+	PAUSE();
+	writel(0, BASE_CFG + ICPU_RESET);
+	PAUSE();
+	writel(PERF_SOFT_RST_SOFT_CHIP_RST, BASE_DEVCPU_GCB + PERF_SOFT_RST);
 }
 #endif
 
