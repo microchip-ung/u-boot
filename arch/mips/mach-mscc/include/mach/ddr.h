@@ -340,6 +340,13 @@ static inline void set_dly(u32 bytelane, u32 dly)
 	writel(r, BASE_CFG + ICPU_MEMCTRL_DQS_DLY(bytelane));
 }
 
+static inline u32 get_dly(u32 bytelane)
+{
+	register u32 r = readl(BASE_CFG + ICPU_MEMCTRL_DQS_DLY(bytelane));
+
+	return ICPU_MEMCTRL_DQS_DLY_DQS_DLY(r);
+}
+
 static inline bool incr_dly(u32 bytelane)
 {
 	register u32 r = readl(BASE_CFG + ICPU_MEMCTRL_DQS_DLY(bytelane));
@@ -362,6 +369,24 @@ static inline bool adjust_dly(int adjust)
 	}
 
 	return false;
+}
+
+static inline void set_trim(u32 bytelane, u32 trim)
+{
+	register u32 r = readl(BASE_CFG + ICPU_MEMCTRL_DQS_DLY(bytelane));
+
+	r &= ~(ICPU_MEMCTRL_DQS_DLY_DQS_DLY_TRM0_M | ICPU_MEMCTRL_DQS_DLY_DQS_DLY_TRM1_M);
+	r |= (ICPU_MEMCTRL_DQS_DLY_DQS_DLY_TRM0(trim) | ICPU_MEMCTRL_DQS_DLY_DQS_DLY_TRM1(trim));
+	writel(r, BASE_CFG + ICPU_MEMCTRL_DQS_DLY(bytelane));
+}
+
+static inline u32 get_trim(u32 bytelane)
+{
+	register u32 r = readl(BASE_CFG + ICPU_MEMCTRL_DQS_DLY(bytelane));
+
+	if (ICPU_MEMCTRL_DQS_DLY_DQS_DLY_TRM0_X(r) != ICPU_MEMCTRL_DQS_DLY_DQS_DLY_TRM1_X(r))
+		printf("DDR Trim values are not the same\n");
+	return ICPU_MEMCTRL_DQS_DLY_DQS_DLY_TRM0_X(r);
 }
 
 /* NB: Assumes inlining as no stack is available! */
@@ -609,6 +634,9 @@ static inline int hal_vcoreiii_train_bytelane(u32 bytelane)
  */
 static inline int hal_vcoreiii_init_dqs(void)
 {
+#if defined(CONFIG_DDR_DQS_MODE_FIXED)
+	return 0; /* All OK */
+#endif
 #define MAX_DQS 32
 	register u32 i, j;
 
@@ -853,6 +881,13 @@ static inline void hal_vcoreiii_wait_memctl(void)
 	__raw_writel(0xeeeedddd, ((void __iomem *)MSCC_DDR_TO + 0x1C));
 #else
 	__raw_writel(0xff, ((void __iomem *)MSCC_DDR_TO));
+#endif
+#if defined(CONFIG_DDR_DQS_MODE_FIXED)
+	/* Set the two bytelane delays to fixed values */
+	set_dly(0, CONFIG_DDR_DQS_DLY_VALUE);
+	set_dly(1, CONFIG_DDR_DQS_DLY_VALUE);
+	set_trim(0, CONFIG_DDR_DQS_DLY_TRIM_VALUE);
+	set_trim(1, CONFIG_DDR_DQS_DLY_TRIM_VALUE);
 #endif
 }
 #endif				/* __ASM_MACH_DDR_H */

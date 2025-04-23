@@ -82,6 +82,20 @@ config DDRTYPE_MT47H128M8HQ
 
 endchoice
 
+config DDR_DQS_MODE_FIXED
+    bool "Use a fixed value for the DDR data clock strobe"
+    default n
+
+if DDR_DQS_MODE_FIXED
+    config DDR_DQS_DLY_VALUE
+        int "DDR data clock strobe value from 0 to 31 in units of 1/4 clocks"
+        default 8
+
+    config DDR_DQS_DLY_TRIM_VALUE
+        int "DDR data clock strobe trim value from 0 to 7 in units of 25ps"
+        default 3
+endif
+
 source "board/mscc/ocelot/Kconfig"
 
 source "board/mscc/luton/Kconfig"

@@ -15,7 +15,7 @@ DECLARE_GLOBAL_DATA_PTR;
 
 static inline int vcoreiii_train_bytelane(void)
 {
-	int ret;
+	int ret = 0;
 
 	ret = hal_vcoreiii_train_bytelane(0);
 
@@ -25,7 +25,6 @@ static inline int vcoreiii_train_bytelane(void)
 		return ret;
 	ret = hal_vcoreiii_train_bytelane(1);
 #endif
-
 	return ret;
 }
 
@@ -59,6 +58,11 @@ int vcoreiii_ddr_init(void)
 int print_cpuinfo(void)
 {
 	printf("MSCC VCore-III MIPS 24Kec\n");
+
+#if !defined(CONFIG_DDR_DQS_MODE_FIXED)
+	printf("DDR bytelane %d: delay: %u, trim: %u\n", 0, get_dly(0), get_trim(0));
+	printf("DDR bytelane %d: delay: %u, trim: %u\n", 1, get_dly(1), get_trim(1));
+#endif
 
 	return 0;
 }
