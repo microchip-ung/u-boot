@@ -76,10 +76,6 @@
 
 &mdio0 {
 	status = "okay";
-
-	phy48: ethernet-phy@48 {
-		reg = <28>;
-	};
 };
 
 &mdio1 {
@@ -109,6 +105,11 @@
 	phy7: ethernet-phy@7 {
 		reg = <7>;
 	};
+
+	phy48: ethernet-phy@48 {
+		reg = <28>;
+	};
+
 };
 
 &switch {
