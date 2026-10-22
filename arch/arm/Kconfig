@@ -1923,7 +1923,9 @@ config TARGET_SPARX5
 	select SOC_SPARX5
 	help
 	  Support for Microchip Sparx5 reference board platform. It supports
-	  2Gb DDR, and 2 A53 cores.
+	  2Gb DDR, and 2 A53 cores. The pcb134 and pcb135 reference boards
+	  and the EDS-X evaluation system (EVB-VSC7558TSN) are told apart at
+	  boot, so one image serves all three.
 
 config ARCH_UNIPHIER
 	bool "Socionext UniPhier SoCs"

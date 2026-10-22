@@ -1,0 +1,195 @@
+// SPDX-License-Identifier: (GPL-2.0+ OR MIT)
+/*
+ * Copyright (c) 2026 Microchip Technology Inc.
+ *
+ * EDS-X evaluation system (EVB-VSC7558TSN, PCB8415): a VSC7558 with SPI NOR,
+ * DDR3, a copper management port, and two slots for EV57U67A cards, each
+ * carrying a LAN8044 and four SFP28 cages.
+ *
+ * The DDR node is needed by every image, including one entered into DRAM
+ * already trained: dram_init() reads the memory size from it before it
+ * consults CONFIG_SPARX5_SKIP_DRAM_INIT.
+ */
+
+/dts-v1/;
+#include "mscc,sparx5.dtsi"
+#include "mscc,sparx5_pcb8415_ddr3.dtsi"
+#include <dt-bindings/mscc/sparx5_data.h>
+
+&uart0 {
+	status = "okay";
+};
+
+&spi0 {
+	status = "okay";
+	spi-flash@0 {
+		compatible = "jedec,spi-nor";
+		spi-max-frequency = <8000000>;	/* Max NOR speed */
+		reg = <0>;			/* CS0 */
+	};
+};
+
+/*
+ * Management port: chip port 64 (the NPI) reaches its copper PHY over mdio3,
+ * which needs its pins muxed away from GPIO first.
+ */
+&gpio {
+	miim3_pins: miim3-pins {
+		pins = "GPIO_52", "GPIO_53";
+		function = "miim3";
+	};
+};
+
+&mdio3 {
+	status = "okay";
+	pinctrl-0 = <&miim3_pins>;
+	pinctrl-names = "default";
+	phy0: ethernet-phy@28 {
+		reg = <28>;
+	};
+};
+
+&switch {
+	status = "okay";
+	ethernet-ports {
+		/*
+		 * The eight front ports, 25G BaseR to the LAN8044 host side.
+		 * IF_SFI covers every BaseR rate; microchip,bandwidth is what
+		 * selects 25G, since the interface mode does not carry a rate.
+		 * It is the most a port runs: at the first network start a port
+		 * whose module gives a lower nominal rate in its ID EEPROM, a
+		 * 1G optic or copper SFP say, is run at the module's rate.
+		 *
+		 * microchip,host-fec selects the code run towards the PHY, and
+		 * defaults to clause 74 at 25G and none at 10G. The PHY's own
+		 * host side has to be set to match -- malibu_link's [host-fec]
+		 * argument -- since both ends of the internal link decode the
+		 * same stream. "none" restores an unencoded host link.
+		 *
+		 * microchip,host-aneg = "off" keeps the host link forced, as
+		 * every port below sets it: the host link is a fixed board
+		 * trace, so a negotiation there settles nothing. Without it the
+		 * host link is negotiated with clause 73 at network start, at
+		 * 10G and 25G, and falls back to forced if that fails.
+		 *
+		 * microchip,line-aneg = "off" keeps the PHY's line side forced;
+		 * by default a port with a DAC in its cage negotiates its line
+		 * with clause 73 and clause-72 training at network start, at the
+		 * port's rate, after the host link, and falls back to forced if
+		 * that fails -- as it does against a partner forced to 25G,
+		 * which cannot negotiate. Optics, empty cages and 1G stay forced.
+		 */
+		port56: port@56 {
+			reg = <56>;
+			microchip,bandwidth = <25000>;
+			phy-handle = <&phy27>;
+			phys = <IF_SFI FA_SERDES_TYPE_25G 25>;
+			microchip,host-aneg = "off";
+		};
+
+		port57: port@57 {
+			reg = <57>;
+			microchip,bandwidth = <25000>;
+			phy-handle = <&phy26>;
+			phys = <IF_SFI FA_SERDES_TYPE_25G 26>;
+			microchip,host-aneg = "off";
+		};
+
+		port58: port@58 {
+			reg = <58>;
+			microchip,bandwidth = <25000>;
+			phy-handle = <&phy25>;
+			phys = <IF_SFI FA_SERDES_TYPE_25G 27>;
+			microchip,host-aneg = "off";
+		};
+
+		port59: port@59 {
+			reg = <59>;
+			microchip,bandwidth = <25000>;
+			phy-handle = <&phy24>;
+			phys = <IF_SFI FA_SERDES_TYPE_25G 28>;
+			microchip,host-aneg = "off";
+		};
+
+		port60: port@60 {
+			reg = <60>;
+			microchip,bandwidth = <25000>;
+			phy-handle = <&phy31>;
+			phys = <IF_SFI FA_SERDES_TYPE_25G 29>;
+			microchip,host-aneg = "off";
+		};
+
+		port61: port@61 {
+			reg = <61>;
+			microchip,bandwidth = <25000>;
+			phy-handle = <&phy30>;
+			phys = <IF_SFI FA_SERDES_TYPE_25G 30>;
+			microchip,host-aneg = "off";
+		};
+
+		port62: port@62 {
+			reg = <62>;
+			microchip,bandwidth = <25000>;
+			phy-handle = <&phy29>;
+			phys = <IF_SFI FA_SERDES_TYPE_25G 31>;
+			microchip,host-aneg = "off";
+		};
+
+		port63: port@63 {
+			reg = <63>;
+			microchip,bandwidth = <25000>;
+			phy-handle = <&phy28>;
+			phys = <IF_SFI FA_SERDES_TYPE_25G 32>;
+			microchip,host-aneg = "off";
+		};
+
+		/* Management port, 1G SGMII to the on-board copper PHY */
+		port64: port@64 {
+			reg = <64>;
+			phy-handle = <&phy0>;
+			phys = <IF_SGMII FA_SERDES_TYPE_6G 0>; // type serdes serdes#
+		};
+	};
+};
+
+/*
+ * Front ports: two LAN8044 quad PHYs on plug-in cards, one per xPHY slot,
+ * reached over mdio0. There is no MIIM0 pinctrl function on Sparx5 -- only
+ * miim1..miim3 -- so this bus is on dedicated pins and needs no mux.
+ *
+ * Addresses confirmed by probing this hardware: slot 1 presents channels 0-3
+ * at 24-27, slot 2 at 28-31.
+ *
+ * The port nodes below consume them. Chip port N takes serdes N-31, so 56-63
+ * use serdes 25-32. Within each card the channels run in reverse: chip ports
+ * 56-59 reach MIIM 27-24 and 60-63 reach 31-28, as meba.c's
+ * port_table_ev57u67a_slot_1/_2 has it. The reference drives a link through
+ * chip port 59 to the PHY at MIIM 24, so the reverse order is what the
+ * hardware wiring is, not a numbering choice.
+ *
+ * The switch configures each PHY at the first network start, at its port's
+ * microchip,bandwidth and host FEC. The line side is described here:
+ * microchip,line-media is "sr", "dac", "25g-sr", "25g-dac1m", "25g-dac2m" or
+ * "1000base-t". By default it is taken from the module's ID EEPROM: a DAC
+ * gets "dac" at 10G and, at 25G, "25g-dac1m" for a 1 m cable and "25g-dac2m"
+ * for any other; optics get "sr" or "25g-sr"; and with the cage empty or the
+ * module not recognised it is the rate's, "25g-dac1m" at 25G, "dac" at 10G
+ * and "sr" at 1G. At 1G a module whose ID EEPROM reports 1000BASE-T gets
+ * "1000base-t" whatever is set here, since a copper SFP needs its line side
+ * in SGMII;
+ * microchip,line-fec is "none", "kr" or "rs", by default "rs" at 25G, which
+ * 25GBASE-CR requires, and "none" otherwise. Neither is set here: what sits
+ * in a cage is not part of the board.
+ */
+&mdio0 {
+	status = "okay";
+
+	phy24: ethernet-phy@24 { reg = <24>; };
+	phy25: ethernet-phy@25 { reg = <25>; };
+	phy26: ethernet-phy@26 { reg = <26>; };
+	phy27: ethernet-phy@27 { reg = <27>; };
+	phy28: ethernet-phy@28 { reg = <28>; };
+	phy29: ethernet-phy@29 { reg = <29>; };
+	phy30: ethernet-phy@30 { reg = <30>; };
+	phy31: ethernet-phy@31 { reg = <31>; };
+};
