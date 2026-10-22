@@ -17,4 +17,15 @@ config SYS_CONFIG_NAME
 config TEXT_BASE
 	default 0x35000000
 
+config SPARX5_SKIP_DRAM_INIT
+	bool "Skip DDR controller training in dram_init()"
+	help
+	  Assume DRAM has already been trained and is live (e.g. by a NOR
+	  loader U-Boot that handed off execution without a reset), and only
+	  read the DRAM size out of the devicetree instead of re-running the
+	  DDR controller/PHY training sequence. Retraining already-live DRAM
+	  while running out of it can corrupt the running image, so this is
+	  only safe for images entered directly into already-initialized
+	  DRAM (e.g. via JTAG), never for a normal boot from reset.
+
 endif
