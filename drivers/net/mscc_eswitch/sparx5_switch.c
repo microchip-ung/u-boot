@@ -2053,6 +2053,235 @@ static phy_interface_t sparx5_mac_to_phy_interface(u32 mac_type)
 	};
 }
 
+#if IS_ENABLED(CONFIG_CMD_SPARX5_DEBUG)
+/*
+ * Bring-up diagnostics for a high-speed port. The Malibu side has had
+ * commands like these since its own bring-up; the Sparx5 side has had none,
+ * which is why its state could only be inferred from what the PHY at the far
+ * end reported. This reads a port's own view of its transmitter, and can loop
+ * the PCS back at the PMA so that view depends on nothing outside the chip.
+ */
+static struct sparx5_private *sparx5_cmd_priv(void)
+{
+	struct udevice *dev;
+
+	/* Both iterators return void here, so the device pointer is the test */
+	for (uclass_first_device(UCLASS_ETH, &dev); dev;
+	     uclass_next_device(&dev))
+		if (device_is_compatible(dev, "mscc,vsc7558-switch"))
+			return dev_get_priv(dev);
+	return NULL;
+}
+
+static void sparx5_pcs_show(struct sparx5_private *priv, int port)
+{
+	u32 pix = sparx5_port_dev_index(port);
+	bool is25g = sparx5_port_is_25g(port);
+	u32 dev = is25g ? TARGET_DEV25G : TARGET_DEV10G;
+	u32 pcs = is25g ? TARGET_PCS25G_BR : TARGET_PCS10G_BR;
+	int ena25 = -1;
+	bool was_down;
+	u32 sticky, cfg, ena;
+
+	sticky = sparx5_baser_tx_monitor(priv, port, &was_down);
+
+	/*
+	 * The enable that applies depends on the rate, so report that one.
+	 * At 25G the BaseR PCS is deliberately left disabled and the 25G PCS
+	 * in the device is used instead -- printing the BaseR bit for a 25G
+	 * port shows a correct configuration as ena=0 and reads like a fault.
+	 * The loopback control is in the BaseR PCS either way.
+	 */
+	cfg = spx5_inst_rd(priv, pcs, pix, PCS10G_BR_PCS_CFG(0));
+	ena = !!PCS10G_BR_PCS_CFG_PCS_ENA_GET(cfg);
+	if (is25g)
+		ena25 = !!DEV25G_PCS25G_CFG_PCS25G_ENA_GET(
+			spx5_rd(priv, DEV25G_PCS25G_CFG(pix)));
+
+	printf("port %d (%s dev %u): tx_monitor_sticky 0x%08x -> %s%s\n",
+	       port, is25g ? "25g" : "10g", pix, sticky,
+	       sticky == DEV10G_MAC_TX_MONITOR_STICKY_IDLE_STATE_STICKY ?
+	       "IDLE, link up" : "not idle, link down",
+	       was_down ? " (had been down since last read)" : "");
+	printf("           rx: %u bytes, %u uc, %u bc, %u symbol errors   tx: %u bytes\n",
+	       spx5_rd(priv, ASM_RX_IN_BYTES_CNT(port)),
+	       spx5_rd(priv, ASM_RX_UC_CNT(port)),
+	       spx5_rd(priv, ASM_RX_BC_CNT(port)),
+	       spx5_rd(priv, ASM_RX_SYMBOL_ERR_CNT(port)),
+	       spx5_rd(priv, ASM_TX_OUT_BYTES_CNT(port)));
+	printf("           fwd port_mode 0x%08x  bcast pgid %08x.%08x.%08x  src_cfg %08x.%08x.%08x\n",
+	       spx5_rd(priv, QFWD_SWITCH_PORT_MODE(port)),
+	       spx5_rd(priv, ANA_AC_PGID_CFG2(PGID_BROADCAST(priv))),
+	       spx5_rd(priv, ANA_AC_PGID_CFG1(PGID_BROADCAST(priv))),
+	       spx5_rd(priv, ANA_AC_PGID_CFG(PGID_BROADCAST(priv))),
+	       spx5_rd(priv, ANA_AC_SRC_CFG2(port)),
+	       spx5_rd(priv, ANA_AC_SRC_CFG1(port)),
+	       spx5_rd(priv, ANA_AC_SRC_CFG(port)));
+	printf("           dev_rst_ctrl 0x%08x  mac_ena 0x%08x  dev25g_modes 0x%08x  dev10g_modes 0x%08x\n",
+	       spx5_inst_rd(priv, dev, pix, DEV10G_DEV_RST_CTRL(0)),
+	       spx5_inst_rd(priv, dev, pix, DEV10G_MAC_ENA_CFG(0)),
+	       spx5_rd(priv, PORT_CONF_DEV25G_MODES),
+	       spx5_rd(priv, PORT_CONF_DEV10G_MODES));
+	/*
+	 * Both PCS enables, because exactly one should be set and which one
+	 * depends on the port's rate rather than its number. Printing only the
+	 * one a port's position implies hid a 25G PCS enabled over a 10G lane.
+	 * dev25g_ena reads -1 on a port with no 25G device to ask.
+	 */
+	printf("           idle=%d local_err=%d remote_err=%d  baser_ena=%d dev25g_ena=%d  pcs_cfg 0x%08x (pma_lb=%d)\n",
+	       !!DEV10G_MAC_TX_MONITOR_STICKY_IDLE_STATE_STICKY_GET(sticky),
+	       !!DEV10G_MAC_TX_MONITOR_STICKY_LOCAL_ERR_STATE_STICKY_GET(sticky),
+	       !!DEV10G_MAC_TX_MONITOR_STICKY_REMOTE_ERR_STATE_STICKY_GET(sticky),
+	       ena, ena25, cfg,
+	       !!PCS10G_BR_PCS_CFG_PMA_LOOPBACK_ENA_GET(cfg));
+
+	if (!is25g)
+		return;
+
+	/*
+	 * The 25G PCS's own view of its receiver, and which code it runs. The
+	 * link verdict comes from the PHY, so this is for reading by hand.
+	 */
+	sticky = spx5_rd(priv, DEV25G_PCS25G_STATUS(pix));
+	printf("           pcs25g: block_lock=%d hi_ber=%d align_done=%d  fec74_cfg 0x%08x\n",
+	       !!DEV25G_PCS25G_STATUS_BLOCK_LOCK_GET(sticky),
+	       !!DEV25G_PCS25G_STATUS_HI_BER_GET(sticky),
+	       !!DEV25G_PCS25G_STATUS_ALIGN_DONE_GET(sticky),
+	       spx5_rd(priv, DEV25G_PCS25G_FEC74_CFG(pix)));
+}
+
+static int do_sparx5_pcs(struct cmd_tbl *cmdtp, int flag, int argc,
+			 char *const argv[])
+{
+	struct sparx5_private *priv = sparx5_cmd_priv();
+	int port;
+
+	if (argc < 2 || argc > 3)
+		return CMD_RET_USAGE;
+	if (!priv) {
+		printf("sparx5_pcs: switch not probed\n");
+		return CMD_RET_FAILURE;
+	}
+
+	port = simple_strtoul(argv[1], NULL, 10);
+	if (port < 0 || port >= priv->data->num_ports) {
+		printf("sparx5_pcs: port must be 0 to %d\n",
+		       priv->data->num_ports - 1);
+		return CMD_RET_USAGE;
+	}
+	if (!sparx5_port_is_25g(port) && !sparx5_port_is_10g(port)) {
+		printf("sparx5_pcs: port %d has no high-speed device\n", port);
+		return CMD_RET_FAILURE;
+	}
+
+	if (argc == 3) {
+		bool on = !strcmp(argv[2], "on");
+		u32 pix = sparx5_port_dev_index(port);
+
+		if (!on && strcmp(argv[2], "off"))
+			return CMD_RET_USAGE;
+
+		if (sparx5_port_is_25g(port))
+			spx5_rmw(PCS25G_BR_PCS_CFG_PMA_LOOPBACK_ENA_SET(on),
+				 PCS25G_BR_PCS_CFG_PMA_LOOPBACK_ENA,
+				 priv, PCS25G_BR_PCS_CFG(pix));
+		else
+			spx5_rmw(PCS10G_BR_PCS_CFG_PMA_LOOPBACK_ENA_SET(on),
+				 PCS10G_BR_PCS_CFG_PMA_LOOPBACK_ENA,
+				 priv, PCS10G_BR_PCS_CFG(pix));
+		printf("sparx5_pcs: port %d PMA loopback %s\n", port,
+		       on ? "on" : "off");
+	}
+
+	sparx5_pcs_show(priv, port);
+
+	return CMD_RET_SUCCESS;
+}
+
+U_BOOT_CMD(sparx5_pcs, 3, 0, do_sparx5_pcs,
+	  "read a Sparx5 high-speed port's transmitter state",
+	  "<chip-port> [on|off]\n"
+	  "    Reports the port's own TX monitor, which is what the driver\n"
+	  "    uses for link: it reads IDLE and nothing else when the link is\n"
+	  "    up. The register latches, so it is cleared and re-read.\n"
+	  "    [on|off] loops the PCS back at the PMA, making that reading\n"
+	  "    depend on nothing outside this chip -- which is how to tell a\n"
+	  "    local misconfiguration from a bad far end.");
+
+/*
+ * Set a 25G port's host-side FEC without a rebuild. The devicetree property is
+ * read once at probe, so changing the code otherwise costs a new image -- and
+ * the order in which the two ends of the internal link are configured is itself
+ * something worth experimenting with, since each end resets its receiver.
+ *
+ * Applies the same sequence sparx5_port_baser_init() uses, so what this
+ * configures is what a port configured from the devicetree gets.
+ */
+static int do_sparx5_fec(struct cmd_tbl *cmdtp, int flag, int argc,
+			 char *const argv[])
+{
+	struct sparx5_private *priv = sparx5_cmd_priv();
+	u32 code;
+	int port;
+
+	if (argc != 3)
+		return CMD_RET_USAGE;
+	if (!priv) {
+		printf("sparx5_fec: switch not probed\n");
+		return CMD_RET_FAILURE;
+	}
+
+	port = simple_strtoul(argv[1], NULL, 10);
+	if (port < 0 || port >= priv->data->num_ports) {
+		printf("sparx5_fec: port must be 0..%d\n",
+		       priv->data->num_ports - 1);
+		return CMD_RET_FAILURE;
+	}
+	if (!sparx5_port_is_25g(port) && !sparx5_port_is_10g(port)) {
+		printf("sparx5_fec: port %d is not a BaseR port\n", port);
+		return CMD_RET_FAILURE;
+	}
+
+	if (!strcmp(argv[2], "none")) {
+		code = SPX5_FEC_NONE;
+	} else if (!strcmp(argv[2], "kr")) {
+		code = SPX5_FEC_KR;
+	} else {
+		printf("sparx5_fec: code must be \"none\" or \"kr\"\n");
+		return CMD_RET_USAGE;
+	}
+
+	/* A negotiated link's FEC is the negotiation's, at both ends */
+	if (priv->ports[port].host_an_done &&
+	    !priv->ports[port].host_an_fallback) {
+		printf("sparx5_fec: port %d's host link is negotiated; sparx5_aneg %d off first\n",
+		       port, port);
+		return CMD_RET_FAILURE;
+	}
+
+	sparx5_port_fec_set(priv, port, code);
+	priv->ports[port].host_fec = code;
+
+	printf("sparx5_fec: port %d host side set to %s\n", port,
+	       code == SPX5_FEC_KR ? "clause 74 KR-FEC" : "no FEC");
+
+	return CMD_RET_SUCCESS;
+}
+
+U_BOOT_CMD(sparx5_fec, 3, 0, do_sparx5_fec,
+	   "set a BaseR port's host-side FEC",
+	   "<chip-port> <none|kr>\n"
+	   "    kr is clause 74, at 10G or 25G.\n"
+	   "    The host side is the internal link to the PHY, and both of its\n"
+	   "    ends must run the same code -- so this is only half of the\n"
+	   "    configuration, the PHY's own host side being the other half.\n"
+	   "    Read the result with sparx5_pcs, which reports the switch's\n"
+	   "    codeword alignment, and with malibu_status for the PHY's.\n"
+	   "    The setting also sticks for the next port init, so an eth\n"
+	   "    start does not undo it; sparx5_rate replaces it with the new\n"
+	   "    rate's default.\n");
+#endif /* CONFIG_CMD_SPARX5_DEBUG */
+
 /*
  * The settings a port runs at its current rate. At the devicetree's own rate
  * they are the devicetree's; at any other rate they are what the probe would
@@ -2095,6 +2324,185 @@ static void sparx5_port_rate_reset(struct sparx5_private *priv, int port,
 	/* A rate chosen here is not then changed for the module */
 	p->sfp_rate_done = true;
 }
+
+#if IS_ENABLED(CONFIG_CMD_SPARX5_DEBUG)
+/*
+ * Change SFI ports' rates, and their LAN8044 channels' with them, now rather
+ * than at the next network start. The calendar slot follows the rate, so it
+ * is rebuilt; each port's devices are stopped first so that the one the new
+ * rate does not use is left down; and the once-per-boot setup of both ends is
+ * marked undone and run again.
+ *
+ * Every PHY is configured before any switch port is brought up, with one
+ * shared link wait, so each host link comes up once against a PHY already
+ * running at its new rate. The ports listed need not be a whole LAN8044
+ * package: its channels may run different rates.
+ */
+static int sparx5_ports_set_rate(struct sparx5_private *priv, u64 ports,
+				 u32 speed)
+{
+	int port, ret = 0;
+	u64 aneg;
+
+	if (speed != SPEED_1000 && speed != SPEED_10000 &&
+	    speed != SPEED_25000) {
+		printf("sparx5_rate: rate must be 1000, 10000 or 25000\n");
+		return -EINVAL;
+	}
+
+	for (port = 0; port < priv->data->num_ports; port++) {
+		struct sparx5_phy_port *p = &priv->ports[port];
+
+		if (!(ports & BIT_ULL(port)))
+			continue;
+		if (!p->active || p->mac_type != IF_SFI) {
+			printf("Port %d: not a BaseR port\n", port);
+			return -EINVAL;
+		}
+		if (!sparx5_port_phy_is_lan8044(priv, port)) {
+			printf("Port %d: no LAN8044 PHY\n", port);
+			return -EINVAL;
+		}
+		if (speed == SPEED_25000 && !sparx5_port_is_25g(port)) {
+			printf("Port %d: not a 25G port\n", port);
+			return -EINVAL;
+		}
+	}
+
+	for (port = 0; port < priv->data->num_ports; port++)
+		if (ports & BIT_ULL(port))
+			sparx5_port_rate_reset(priv, port, speed);
+	sparx5_cal_update(priv);
+
+	/*
+	 * A package whose MCU this starts is reset by it, so its other ports
+	 * are configured again too, at the rate they already run.
+	 */
+	aneg = sparx5_host_aneg_prepare(priv, ports);
+
+	for (port = 0; port < priv->data->num_ports; port++)
+		if (((ports | aneg) & BIT_ULL(port)) &&
+		    !sparx5_port_phy_setup(priv, port) &&
+		    (ports & BIT_ULL(port)))
+			ret = -EIO;
+	mdelay(SPX5_PHY_LINK_WAIT_MS);
+
+	for (port = 0; port < priv->data->num_ports; port++) {
+		struct sparx5_phy_port *p = &priv->ports[port];
+
+		if (!((ports | aneg) & BIT_ULL(port)) || !p->phy_configured)
+			continue;
+		sparx5_port_init(priv, port);
+		if (!p->sfi_configured) {
+			ret = -EIO;
+			continue;
+		}
+		if (!(aneg & BIT_ULL(port)) ||
+		    !sparx5_host_aneg_wanted(priv, port))
+			sparx5_port_host_relock(priv, port);
+	}
+
+	sparx5_host_aneg_start(priv, aneg);
+	sparx5_line_aneg_start(priv, ports | aneg, true);
+
+	for (port = 0; port < priv->data->num_ports; port++)
+		if (((ports | aneg) & BIT_ULL(port)) &&
+		    priv->ports[port].sfi_configured)
+			phy_startup(priv->ports[port].phy);
+
+	return ret;
+}
+
+/* "56", "56-59" or "56,58,60-63", as the malibu_* commands take them */
+static int sparx5_parse_ports(const char *arg, int num_ports, u64 *mask)
+{
+	const char *s = arg;
+	u64 set = 0;
+
+	while (*s) {
+		unsigned long first, last;
+		char *end;
+
+		first = simple_strtoul(s, &end, 10);
+		if (end == s || first >= num_ports)
+			return -EINVAL;
+		last = first;
+		s = end;
+		if (*s == '-') {
+			s++;
+			last = simple_strtoul(s, &end, 10);
+			if (end == s || last >= num_ports || last < first)
+				return -EINVAL;
+			s = end;
+		}
+		while (first <= last)
+			set |= BIT_ULL(first++);
+		if (*s == ',')
+			s++;
+		else if (*s)
+			return -EINVAL;
+	}
+	if (!set)
+		return -EINVAL;
+
+	*mask = set;
+	return 0;
+}
+
+static int do_sparx5_rate(struct cmd_tbl *cmdtp, int flag, int argc,
+			  char *const argv[])
+{
+	struct sparx5_private *priv = sparx5_cmd_priv();
+	u64 ports;
+	u32 speed;
+	int port, ret;
+
+	if (argc != 3)
+		return CMD_RET_USAGE;
+	if (!priv) {
+		printf("sparx5_rate: switch not probed\n");
+		return CMD_RET_FAILURE;
+	}
+	if (sparx5_parse_ports(argv[1], priv->data->num_ports, &ports)) {
+		printf("sparx5_rate: ports must be in 0..%d\n",
+		       priv->data->num_ports - 1);
+		return CMD_RET_USAGE;
+	}
+	speed = simple_strtoul(argv[2], NULL, 10);
+
+	ret = sparx5_ports_set_rate(priv, ports, speed);
+	if (ret == -EINVAL)
+		return CMD_RET_FAILURE;
+
+	for (port = 0; port < priv->data->num_ports; port++)
+		if (ports & BIT_ULL(port))
+			printf("Port %d: %u Mb/s, host FEC %s, %s\n", port, speed,
+			       priv->ports[port].host_fec == SPX5_FEC_KR ?
+			       "clause 74" : "none",
+			       sparx5_port_has_link(priv, port, NULL) ?
+			       "Up" : "Down");
+
+	return ret ? CMD_RET_FAILURE : CMD_RET_SUCCESS;
+}
+
+U_BOOT_CMD(sparx5_rate, 3, 0, do_sparx5_rate,
+	   "change BaseR ports' rate, with their LAN8044 channels",
+	   "<chip-ports> <1000|10000|25000>\n"
+	   "    <chip-ports> is one port, a range or a list: 56, 56-59,\n"
+	   "    56,58,60-63. Reconfigures both ends of the host link and the\n"
+	   "    PHY's line side now: the Sparx5 device and PCS (DEV2G5 at 1G,\n"
+	   "    the 10G/25G device above), SerDes, calendar slot and host FEC,\n"
+	   "    and the LAN8044 channel. Every PHY in the list is configured\n"
+	   "    before any switch port, with one shared link wait, so change\n"
+	   "    all the ports of a LAN8044 package together.\n"
+	   "    Host FEC, line media and line FEC take the new rate's\n"
+	   "    defaults, as the probe would have given them: clause 74 on the\n"
+	   "    host and RS-FEC on the line at 25G, none below; the line media\n"
+	   "    is the module's, for the new rate. Back at the devicetree's\n"
+	   "    rate, its settings return. The link partner must be set to\n"
+	   "    the same rate. Lasts until reboot, which restores the\n"
+	   "    devicetree's rate.\n");
+#endif /* CONFIG_CMD_SPARX5_DEBUG */
 
 /* Bounded wait for both ends of a host link to finish negotiating */
 #define SPX5_HOST_AN_TIMEOUT_MS		2000
@@ -2858,6 +3266,247 @@ static void sparx5_line_aneg_start(struct sparx5_private *priv, u64 ports,
 		       get_timer(start));
 }
 
+#if IS_ENABLED(CONFIG_CMD_SPARX5_DEBUG)
+/*
+ * Negotiate the host links of @asked with clause 73, training off, from ports
+ * that run forced: the MCU of each package started if it is not running, both
+ * ends given their fixed configuration again, then each port armed and polled
+ * at both ends. A port that does not complete goes back to forced. With
+ * @nofec the ports asked for negotiate without a FEC.
+ */
+static int sparx5_host_aneg(struct sparx5_private *priv, u64 asked,
+			    bool nofec)
+{
+	u64 ports = asked, lines = 0;
+	int port, ret = 0;
+
+	if (!IS_ENABLED(CONFIG_PHY_MICROCHIP_LAN80XX_MCU_DFU))
+		return -EOPNOTSUPP;
+
+	for (port = 0; port < priv->data->num_ports; port++) {
+		if ((asked & BIT_ULL(port)) &&
+		    !sparx5_host_aneg_eligible(priv, port)) {
+			printf("Port %d: no host-link negotiation (needs a 10G or 25G LAN8044 port)\n",
+			       port);
+			return -EINVAL;
+		}
+	}
+
+	sparx5_host_aneg_boot(priv, &ports, &lines);
+
+	/* Both ends of every port at its fixed configuration first */
+	for (port = 0; port < priv->data->num_ports; port++) {
+		struct sparx5_phy_port *p = &priv->ports[port];
+
+		if (!(ports & BIT_ULL(port)))
+			continue;
+		/*
+		 * Asked for: from the rate's own host FEC, not what an
+		 * earlier negotiation left
+		 */
+		if (asked & BIT_ULL(port))
+			sparx5_port_rate_defaults(p);
+		if (nofec && (asked & BIT_ULL(port)))
+			p->host_fec = SPX5_FEC_NONE;
+		sparx5_port_sfi_stop(priv, port);
+		p->sfi_configured = false;
+		p->phy_configured = false;
+		/* The PHY's whole configuration again, the line's with it */
+		p->line_an_done = false;
+		p->line_an_fallback = false;
+		if (!sparx5_port_phy_setup(priv, port))
+			return -EIO;
+		sparx5_port_init(priv, port);
+	}
+
+	for (port = 0; port < priv->data->num_ports; port++) {
+		if (!(ports & BIT_ULL(port)))
+			continue;
+		if (!(asked & BIT_ULL(port)) &&
+		    !sparx5_host_aneg_wanted(priv, port))
+			continue;
+		if (!sparx5_host_aneg_negotiate(priv, port, false))
+			ret = -EIO;
+	}
+	sparx5_line_aneg_start(priv, ports, false);
+
+	for (port = 0; port < priv->data->num_ports; port++)
+		if (ports & BIT_ULL(port))
+			phy_startup(priv->ports[port].phy);
+
+	return ret;
+}
+
+static int do_sparx5_aneg(struct cmd_tbl *cmdtp, int flag, int argc,
+			  char *const argv[])
+{
+	struct sparx5_private *priv = sparx5_cmd_priv();
+	const char *act = argc == 3 ? argv[2] : "status";
+	int port, ret = CMD_RET_SUCCESS;
+	u32 dly, adv, ampl;
+	u64 ports;
+
+	if (argc < 2 || argc > 3)
+		return CMD_RET_USAGE;
+	if (strcmp(act, "status") && strcmp(act, "no-training") &&
+	    strcmp(act, "no-training-nofec") && strcmp(act, "on") &&
+	    strcmp(act, "off") && strcmp(act, "train") &&
+	    strcmp(act, "line") && strcmp(act, "line-off"))
+		return CMD_RET_USAGE;
+	if (!priv) {
+		printf("sparx5_aneg: switch not probed\n");
+		return CMD_RET_FAILURE;
+	}
+	if (sparx5_parse_ports(argv[1], priv->data->num_ports, &ports))
+		return CMD_RET_USAGE;
+
+	/*
+	 * on and off change the port's setting and apply it now: on
+	 * negotiates, off brings the link up forced at the port's rate, as
+	 * sparx5_rate does, so a negotiated link is not left running.
+	 */
+	if (!strcmp(act, "on") || !strcmp(act, "off")) {
+		bool on = !strcmp(act, "on");
+
+		for (port = 0; port < priv->data->num_ports; port++)
+			if ((ports & BIT_ULL(port)) &&
+			    !sparx5_host_aneg_eligible(priv, port)) {
+				printf("Port %d: no host-link negotiation (needs a 10G or 25G LAN8044 port)\n",
+				       port);
+				return CMD_RET_FAILURE;
+			}
+		for (port = 0; port < priv->data->num_ports; port++)
+			if (ports & BIT_ULL(port))
+				priv->ports[port].host_aneg = on;
+		if (on)
+			return sparx5_host_aneg(priv, ports, false) ?
+			       CMD_RET_FAILURE : CMD_RET_SUCCESS;
+		/* Each rate in the list brought up on its own, at that rate */
+		while (ports) {
+			u32 rate = priv->ports[__ffs64(ports)].bandwidth;
+			u64 same = 0;
+
+			for (port = 0; port < priv->data->num_ports; port++)
+				if ((ports & BIT_ULL(port)) &&
+				    priv->ports[port].bandwidth == rate)
+					same |= BIT_ULL(port);
+			ports &= ~same;
+			if (sparx5_ports_set_rate(priv, same, rate))
+				ret = CMD_RET_FAILURE;
+		}
+		return ret;
+	}
+
+	/*
+	 * line negotiates the line side now, the host link left as it is;
+	 * line-off puts it back to forced now. Either way the setting stays
+	 * for later network starts until reboot.
+	 */
+	if (!strcmp(act, "line") || !strcmp(act, "line-off")) {
+		bool on = !strcmp(act, "line");
+
+		for (port = 0; port < priv->data->num_ports; port++) {
+			struct sparx5_phy_port *p = &priv->ports[port];
+
+			if (!(ports & BIT_ULL(port)))
+				continue;
+			if (!sparx5_line_aneg_eligible(priv, port) ||
+			    !p->phy_configured) {
+				printf("Port %d: no line negotiation (needs a started 10G or 25G LAN8044 port with a DAC)\n",
+				       port);
+				return CMD_RET_FAILURE;
+			}
+			p->line_aneg = on;
+			p->line_an_done = false;
+			p->line_an_fallback = false;
+			if (on)
+				continue;
+			if (malibu25_config_line(p->phy, p->bandwidth,
+						 p->phy_line_media,
+						 sparx5_port_line_fec(p)))
+				ret = CMD_RET_FAILURE;
+		}
+		if (on)
+			sparx5_line_aneg_start(priv, ports, false);
+		return ret;
+	}
+
+	/*
+	 * train negotiates with clause-72 training, no-training without, and
+	 * the choice stays for later negotiations of the port until reboot
+	 */
+	if (!strcmp(act, "train") || !strcmp(act, "no-training") ||
+	    !strcmp(act, "no-training-nofec")) {
+		for (port = 0; port < priv->data->num_ports; port++)
+			if (ports & BIT_ULL(port))
+				priv->ports[port].host_train =
+					!strcmp(act, "train");
+		return sparx5_host_aneg(priv, ports,
+					!strcmp(act, "no-training-nofec")) ?
+		       CMD_RET_FAILURE : CMD_RET_SUCCESS;
+	}
+
+	for (port = 0; port < priv->data->num_ports; port++) {
+		void __iomem *kr;
+
+		if (!(ports & BIT_ULL(port)))
+			continue;
+		kr = sparx5_port_kr(priv, port);
+		if (!kr) {
+			printf("sparx5_aneg: port %d has no KR block mapped\n",
+			       port);
+			continue;
+		}
+		sparx5_kr_show(kr, port);
+		if (!sparx5_serdes_kr_tap_get(priv->ports[port].serdes_phy,
+					      &dly, &adv, &ampl))
+			printf("           tx taps: pre %u, amplitude %u, post %u%s\n",
+			       adv, ampl, dly,
+			       priv->ports[port].host_trained ? " (trained)" : "");
+	}
+
+	return CMD_RET_SUCCESS;
+}
+
+U_BOOT_CMD(sparx5_aneg, 3, 0, do_sparx5_aneg,
+	   "negotiate or show a 10G/25G port's host link and line",
+	   "<chip-ports> [status|on|off|train|no-training|no-training-nofec|line|line-off]\n"
+	   "    <chip-ports> as sparx5_rate.\n"
+	   "    The host link between a 10G or 25G port and its LAN8044\n"
+	   "    channel is negotiated with clause 73 at network start, link\n"
+	   "    training off at both ends, at the port's rate and host FEC;\n"
+	   "    the port line shows host:an. A port that does not\n"
+	   "    complete within 2 s runs forced, shown as host:fixed!;\n"
+	   "    microchip,host-aneg = \"off\" keeps it forced, shown as\n"
+	   "    host:fixed. 1G stays forced.\n"
+	   "    status (the default) reads the port's clause-73/72 block:\n"
+	   "    negotiation and training state, the base pages sent and\n"
+	   "    received, the event vector and the timers. Read only.\n"
+	   "    on and off set whether the port negotiates and apply it now:\n"
+	   "    on negotiates, off brings the link up forced at its rate, as\n"
+	   "    sparx5_rate does. Until reboot.\n"
+	   "    train negotiates now with clause-72 training: the PHY trains\n"
+	   "    the port's transmitter, which steps its taps as asked, and the\n"
+	   "    port line shows host:an+tr. At 25G the lane trains in its\n"
+	   "    64-bit mode and returns to 40-bit when training is done.\n"
+	   "    Later negotiations of the port train too, until no-training.\n"
+	   "    no-training negotiates now without training, whatever the\n"
+	   "    setting. Prints the events a port saw when it does not\n"
+	   "    complete. no-training-nofec does the same without a FEC.\n"
+	   "    The LAN8044's line side, towards the cage, is negotiated too\n"
+	   "    where the cage holds a DAC: after the host links at network\n"
+	   "    start, at the port's rate, with RS-FEC at 25G (line:an). A\n"
+	   "    line that does not complete within 3 s, as against a partner\n"
+	   "    forced to 25G, runs forced (line:fixed!);\n"
+	   "    microchip,line-aneg = \"off\" keeps it forced (line:fixed).\n"
+	   "    Optics and 1G stay forced. line negotiates the line now and\n"
+	   "    line-off forces it now, the host link left as it is; until\n"
+	   "    reboot.\n"
+	   "    Negotiating starts the PHY's MCU if it is not running, which\n"
+	   "    resets the package, so every port of that package is\n"
+	   "    configured again.\n");
+#endif /* CONFIG_CMD_SPARX5_DEBUG */
+
 static bool sparx5_port_phy_is_lan8044(struct sparx5_private *priv, int port)
 {
 	struct phy_device *phy = priv->ports[port].phy;
@@ -2865,6 +3514,219 @@ static bool sparx5_port_phy_is_lan8044(struct sparx5_private *priv, int port)
 	return IS_ENABLED(CONFIG_PHY_MICROCHIP_LAN80XX) && phy && phy->drv &&
 	       (phy->phy_id & 0x00fffff0) == 0x00221680;
 }
+
+#if IS_ENABLED(CONFIG_CMD_SPARX5_DEBUG)
+/*
+ * Fault state on a high-speed port and its PHY, read and cleared together so
+ * that a read after a burst says what happened during it. The switch side
+ * reports what its own transmitter and receiver saw; the PHY side, when the
+ * port's PHY is a LAN8044, reports its host-side errored blocks and its packet
+ * monitor, which sit between the two ends of the internal link.
+ */
+struct sparx5_faults {
+	u32 tx_mon;		/* DEV10G_MAC_TX_MONITOR_STICKY */
+	u32 mac;		/* DEV10G_MAC_STICKY */
+	u32 pcs;		/* PCS INTR_STAT */
+	bool phy;		/* the PHY fields below are valid */
+	u32 host_errored, host_ber;
+	struct malibu25_pkt_counters mon;
+};
+
+static void sparx5_faults_read(struct sparx5_private *priv, int port,
+			       struct sparx5_faults *f)
+{
+	bool is25g = sparx5_port_is_25g(port);
+	u32 dev = is25g ? TARGET_DEV25G : TARGET_DEV10G;
+	u32 pcs = is25g ? TARGET_PCS25G_BR : TARGET_PCS10G_BR;
+	u32 pix = sparx5_port_dev_index(port);
+	struct phy_device *phy = priv->ports[port].phy;
+
+	f->tx_mon = spx5_inst_rd(priv, dev, pix,
+				 DEV10G_MAC_TX_MONITOR_STICKY(0));
+	f->mac = spx5_inst_rd(priv, dev, pix, DEV10G_MAC_STICKY(0));
+	f->pcs = spx5_inst_rd(priv, pcs, pix, PCS10G_BR_PCS_INTR_STAT(0));
+
+	spx5_inst_wr(0xffffffff, priv, dev, pix,
+		     DEV10G_MAC_TX_MONITOR_STICKY(0));
+	spx5_inst_wr(0xffffffff, priv, dev, pix, DEV10G_MAC_STICKY(0));
+	spx5_inst_wr(0xffffffff, priv, pcs, pix, PCS10G_BR_PCS_INTR_STAT(0));
+
+	f->phy = false;
+	if (sparx5_port_phy_is_lan8044(priv, port) &&
+	    !malibu25_block_errors(phy, false, &f->host_errored,
+				   &f->host_ber) &&
+	    !malibu25_pkt_mon_read(phy, &f->mon) &&
+	    !malibu25_pkt_mon_clear(phy))
+		f->phy = true;
+}
+
+static void sparx5_faults_print(const struct sparx5_faults *f)
+{
+	printf("  switch tx monitor: local_fault=%d remote_fault=%d link_interrupt=%d idle=%d  (0x%08x)\n",
+	       !!(f->tx_mon & DEV10G_MAC_TX_MONITOR_STICKY_LOCAL_ERR_STATE_STICKY),
+	       !!(f->tx_mon & DEV10G_MAC_TX_MONITOR_STICKY_REMOTE_ERR_STATE_STICKY),
+	       !!(f->tx_mon & BIT(2)),
+	       !!(f->tx_mon & DEV10G_MAC_TX_MONITOR_STICKY_IDLE_STATE_STICKY),
+	       f->tx_mon);
+	printf("  switch mac:        tx_abort=%d tx_underflow=%d  pcs: lock_changed=%d decode_err=%d hi_ber=%d\n",
+	       !!(f->mac & DEV10G_MAC_STICKY_TX_ABORT_STICKY),
+	       !!(f->mac & DEV10G_MAC_STICKY_TX_UFLW_STICKY),
+	       !!(f->pcs & PCS10G_BR_PCS_INTR_STAT_LOCK_CHANGED_STICKY),
+	       !!(f->pcs & PCS10G_BR_PCS_INTR_STAT_C64B66B_ERR_STICKY),
+	       !!(f->pcs & PCS10G_BR_PCS_INTR_STAT_RX_HI_BER_STICKY));
+	if (!f->phy) {
+		printf("  phy:               not a LAN8044, or unreadable\n");
+		return;
+	}
+	printf("  phy host:          errored_blocks=%u%s ber_count=%u%s\n",
+	       f->host_errored, f->host_errored == 0xff ? " (saturated)" : "",
+	       f->host_ber, f->host_ber == 0x3f ? " (saturated)" : "");
+	printf("  phy packet monitor: good=%u bad_crc=%u fragmented=%u lfault=%u ber=%u\n",
+	       f->mon.good_crc, f->mon.bad_crc, f->mon.fragmented,
+	       f->mon.lfault, f->mon.ber);
+}
+
+/*
+ * A frame of a chosen size, built here rather than by a protocol, so that size
+ * is the only variable. Every frame this driver is known to transmit
+ * successfully is 42 bytes -- ARP and an ICMP echo request both are -- which is
+ * below the 60-byte threshold in mscc_send() where the padding path runs and
+ * the EOF word carries VLD_BYTES of zero. Frames above it have been seen to
+ * reach the wire truncated, or not at all, with the driver reporting success.
+ * This sweeps that boundary directly.
+ *
+ * The payload is a counting pattern, so a captured frame shows how many bytes
+ * of it arrived and whether the tail is missing rather than corrupt.
+ */
+static int do_sparx5_txtest(struct cmd_tbl *cmdtp, int flag, int argc,
+			    char *const argv[])
+{
+	struct sparx5_private *priv = sparx5_cmd_priv();
+	unsigned int len, count = 1, i, n;
+	struct sparx5_faults f;
+	int fault_port = -1;
+	u8 dst[ARP_HLEN];
+	uchar *pkt;
+	int ret;
+
+	/*
+	 * A leading "-f <port>" brackets the burst with a read-and-clear of
+	 * that port's fault state, so what is printed afterwards happened
+	 * during it.
+	 */
+	if (argc > 2 && !strcmp(argv[1], "-f")) {
+		fault_port = simple_strtoul(argv[2], NULL, 10);
+		argc -= 2;
+		argv += 2;
+	}
+
+	if (argc < 2 || argc > 4)
+		return CMD_RET_USAGE;
+	if (fault_port >= 0 && priv &&
+	    (fault_port >= priv->data->num_ports ||
+	     (!sparx5_port_is_25g(fault_port) &&
+	      !sparx5_port_is_10g(fault_port)))) {
+		printf("sparx5_txtest: -f needs a 10G or 25G port\n");
+		return CMD_RET_FAILURE;
+	}
+	if (!priv) {
+		printf("sparx5_txtest: switch not probed\n");
+		return CMD_RET_FAILURE;
+	}
+
+	len = simple_strtoul(argv[1], NULL, 10);
+	if (argc > 2)
+		count = simple_strtoul(argv[2], NULL, 10);
+
+	/*
+	 * Broadcast unless told otherwise: it needs no ARP and no cooperation
+	 * from the far end, and a link partner counts it whether or not
+	 * anything on the network wants it.
+	 */
+	memset(dst, 0xff, ARP_HLEN);
+	if (argc > 3)
+		string_to_enetaddr(argv[3], dst);
+
+	if (len < ETHER_HDR_SIZE + 2 || len > PKTSIZE) {
+		printf("sparx5_txtest: length must be %lu..%d\n",
+		       ETHER_HDR_SIZE + 2, PKTSIZE);
+		return CMD_RET_FAILURE;
+	}
+
+	if (!eth_get_dev() || eth_init()) {
+		printf("sparx5_txtest: no active ethernet device\n");
+		return CMD_RET_FAILURE;
+	}
+
+	/*
+	 * net_tx_packet stays NULL until the network stack has been set up,
+	 * which eth_init() does not do; without this, sparx5_txtest as the
+	 * first network command after boot writes through a NULL pointer.
+	 */
+	net_init();
+	pkt = net_tx_packet;
+	/*
+	 * An unregistered EtherType, so nothing on the network tries to
+	 * interpret these and no stack answers them.
+	 */
+	net_set_ether(pkt, dst, 0x88b5);
+	for (i = ETHER_HDR_SIZE; i < len; i++)
+		pkt[i] = (u8)(i - ETHER_HDR_SIZE);
+
+	printf("sparx5_txtest: %u frame%s of %u bytes to %pM\n",
+	       count, count == 1 ? "" : "s", len, dst);
+
+	if (fault_port >= 0) {
+		if (sparx5_port_phy_is_lan8044(priv, fault_port))
+			malibu25_pkt_mon_enable(priv->ports[fault_port].phy,
+						true);
+		/* Twice: the first read reports whatever latched before */
+		sparx5_faults_read(priv, fault_port, &f);
+		sparx5_faults_read(priv, fault_port, &f);
+		printf("sparx5_txtest: port %d before the burst:\n",
+		       fault_port);
+		sparx5_faults_print(&f);
+	}
+
+	for (n = 0; n < count; n++) {
+		ret = eth_send(pkt, len);
+		if (ret) {
+			printf("sparx5_txtest: frame %u failed (%d)\n", n, ret);
+			return CMD_RET_FAILURE;
+		}
+	}
+
+	printf("sparx5_txtest: %u sent, driver reported success for all\n",
+	       count);
+
+	if (fault_port >= 0) {
+		/* Let the last frame drain before reading what it caused */
+		mdelay(10);
+		sparx5_faults_read(priv, fault_port, &f);
+		printf("sparx5_txtest: port %d during the burst:\n", fault_port);
+		sparx5_faults_print(&f);
+	}
+
+	return CMD_RET_SUCCESS;
+}
+
+U_BOOT_CMD(sparx5_txtest, 6, 0, do_sparx5_txtest,
+	   "transmit test frames of a given size",
+	   "[-f <port>] <bytes> [count] [dst-mac]\n"
+	   "    -f <port> reads and clears that port's fault state before the\n"
+	   "    burst and again after it: the switch transmit monitor (local\n"
+	   "    and remote fault, link interruption), MAC transmit aborts and\n"
+	   "    underflows, PCS lock changes and decode errors, and on a LAN8044\n"
+	   "    the host side's errored blocks and the packet monitor. Compare\n"
+	   "    with the far end's fragment count to relate faults to damage.\n"
+	   "    Builds the frame here instead of letting a protocol do it, so\n"
+	   "    the size is the only thing that varies and a capture at the far\n"
+	   "    end shows exactly how much of it arrived. The payload counts\n"
+	   "    up from zero, so a truncated frame is distinguishable from a\n"
+	   "    corrupt one. Broadcast by default, which needs no ARP.\n"
+	   "    The driver reporting success does not mean the frame reached\n"
+	   "    the wire -- that is the point of the command.\n");
+#endif /* CONFIG_CMD_SPARX5_DEBUG */
 
 static int sparx5_probe(struct udevice *dev)
 {
@@ -3154,6 +4016,126 @@ U_BOOT_DRIVER(sparx5) = {
 	.priv_auto			= sizeof(struct sparx5_private),
 	.plat_auto			= sizeof(struct eth_pdata),
 };
+
+#if IS_ENABLED(CONFIG_CMD_SPARX5_DEBUG)
+static int do_sparx5_cnt(struct cmd_tbl *cmdtp, int flag, int argc,
+			 char *const argv[])
+{
+	struct sparx5_private *priv = dev_priv;
+	int port, i;
+
+	if (!priv)
+		return CMD_RET_FAILURE;
+	if (argc < 2 || argc > 3)
+		return CMD_RET_USAGE;
+
+	port = simple_strtoul(argv[1], NULL, 10);
+	if (port < 0 || port > priv->data->cpu_port) {
+		printf("port must be 0 to %d\n", priv->data->cpu_port);
+		return CMD_RET_USAGE;
+	}
+
+	if (argc == 3) {
+		bool on = !strcmp(argv[2], "on");
+
+		if (!on && strcmp(argv[2], "off"))
+			return CMD_RET_USAGE;
+		spx5_rmw(QFWD_SWITCH_PORT_MODE_PORT_ENA_SET(on),
+			 QFWD_SWITCH_PORT_MODE_PORT_ENA,
+			 priv, QFWD_SWITCH_PORT_MODE(port));
+		printf("port %d forwarding %s\n", port, on ? "on" : "off");
+	}
+
+	/*
+	 * Queue-system drops for this port. The counters are a single window
+	 * selected by STAT_VIEW, so point it at the port first and put it back
+	 * to the CPU port afterwards, which is where the driver leaves it.
+	 * Offset 16 is the per-queue transmit drop count, 8 queues.
+	 */
+	spx5_wr(XQS_STAT_CFG_STAT_VIEW_SET(port), priv, XQS_STAT_CFG);
+	printf("port %d XQS tx drops per queue:", port);
+	for (i = 0; i < 8; i++)
+		printf(" %u", spx5_rd(priv, XQS_CNT(16 + i)));
+	printf("\n");
+	spx5_wr(XQS_STAT_CFG_STAT_VIEW_SET(priv->data->cpu_port), priv,
+		XQS_STAT_CFG);
+
+	printf("pgid uc_flood(%d) %08x.%08x.%08x  mc_flood(%d) %08x.%08x.%08x\n",
+	       PGID_L2_UC(priv),
+	       spx5_rd(priv, ANA_AC_PGID_CFG2(PGID_L2_UC(priv))),
+	       spx5_rd(priv, ANA_AC_PGID_CFG1(PGID_L2_UC(priv))),
+	       spx5_rd(priv, ANA_AC_PGID_CFG(PGID_L2_UC(priv))),
+	       PGID_L2_MC(priv),
+	       spx5_rd(priv, ANA_AC_PGID_CFG2(PGID_L2_MC(priv))),
+	       spx5_rd(priv, ANA_AC_PGID_CFG1(PGID_L2_MC(priv))),
+	       spx5_rd(priv, ANA_AC_PGID_CFG(PGID_L2_MC(priv))));
+	printf("vlan %d member mask %08x.%08x.%08x\n", MAC_VID,
+	       spx5_rd(priv, ANA_L3_VLAN_MASK_CFG2(MAC_VID)),
+	       spx5_rd(priv, ANA_L3_VLAN_MASK_CFG1(MAC_VID)),
+	       spx5_rd(priv, ANA_L3_VLAN_MASK_CFG(MAC_VID)));
+	printf("port %d: ana_cl vlan_ctrl 0x%08x  qfwd_frame_copy_cfg n/a\n", port,
+	       spx5_rd(priv, ANA_CL_VLAN_CTRL(port)));
+	printf("port %d: hsch port_mode 0x%08x (dequeue_dis %d)\n", port,
+	       spx5_rd(priv, HSCH_PORT_MODE(port)),
+	       !!(spx5_rd(priv, HSCH_PORT_MODE(port)) &
+		  HSCH_PORT_MODE_DEQUEUE_DIS));
+	printf("port %d: dsm tx_stop_wm 0x%08x (dev10g_shadow_ena %d)\n", port,
+	       spx5_rd(priv, DSM_DEV_TX_STOP_WM_CFG(port)),
+	       !!(spx5_rd(priv, DSM_DEV_TX_STOP_WM_CFG(port)) &
+		  DSM_DEV_TX_STOP_WM_CFG_DEV10G_SHADOW_ENA));
+	printf("port %d: qfwd 0x%08x (port_ena %d fwd_urgency %d)\n", port,
+	       spx5_rd(priv, QFWD_SWITCH_PORT_MODE(port)),
+	       !!(spx5_rd(priv, QFWD_SWITCH_PORT_MODE(port)) &
+		  QFWD_SWITCH_PORT_MODE_PORT_ENA),
+	       (spx5_rd(priv, QFWD_SWITCH_PORT_MODE(port)) >> 10) & 0x1ff);
+	printf("port %d ASM: rx %u bytes, %u uc, %u bc, %u symbol err; tx %u bytes\n",
+	       port,
+	       spx5_rd(priv, ASM_RX_IN_BYTES_CNT(port)),
+	       spx5_rd(priv, ASM_RX_UC_CNT(port)),
+	       spx5_rd(priv, ASM_RX_BC_CNT(port)),
+	       spx5_rd(priv, ASM_RX_SYMBOL_ERR_CNT(port)),
+	       spx5_rd(priv, ASM_TX_OUT_BYTES_CNT(port)));
+
+	/*
+	 * A port on a high-speed device is not counted in ASM at all -- those
+	 * read zero however much traffic passes -- so read the device's own
+	 * block as well. Which one it is follows the port, as elsewhere.
+	 */
+	if (sparx5_port_is_25g(port) || sparx5_port_is_10g(port)) {
+		u32 dev = sparx5_port_is_25g(port) ? TARGET_DEV25G
+						  : TARGET_DEV10G;
+		u32 pix = sparx5_port_dev_index(port);
+
+		/*
+		 * Frame counters only. The byte counters in this block read
+		 * implausible values on a link that has passed nothing -- the
+		 * reference rebases them when it sets a port up, which this
+		 * driver does not -- so they are not read here rather than
+		 * printed and disbelieved.
+		 */
+		printf("port %d DEV: rx %u uc, %u mc, %u bc, %u crc err; tx %u uc, %u mc, %u bc\n",
+		       port,
+		       spx5_inst_rd(priv, dev, pix, DEV10G_RX_UC_CNT(0)),
+		       spx5_inst_rd(priv, dev, pix, DEV10G_RX_MC_CNT(0)),
+		       spx5_inst_rd(priv, dev, pix, DEV10G_RX_BC_CNT(0)),
+		       spx5_inst_rd(priv, dev, pix, DEV10G_RX_CRC_ERR_CNT(0)),
+		       spx5_inst_rd(priv, dev, pix, DEV10G_TX_UC_CNT(0)),
+		       spx5_inst_rd(priv, dev, pix, DEV10G_TX_MC_CNT(0)),
+		       spx5_inst_rd(priv, dev, pix, DEV10G_TX_BC_CNT(0)));
+	}
+
+	return 0;
+}
+
+U_BOOT_CMD(sparx5_cnt, 3, 0, do_sparx5_cnt,
+	   "read a Sparx5 port's ASM frame counters",
+	   "<chip-port> [on|off]\n"
+	   "    Any port, including the NPI and the CPU port, so a port known\n"
+	   "    to carry traffic can validate the reading before a zero\n"
+	   "    elsewhere is believed. [on|off] also sets the port's\n"
+	   "    forwarding enable, so a port can be taken out of the flood to\n"
+	   "    see where traffic goes without it.\n");
+#endif /* CONFIG_CMD_SPARX5_DEBUG */
 
 static int do_switch(struct cmd_tbl *cmdtp, int flag, int argc,
 		     char * const argv[])
