@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: (GPL-2.0+ OR MIT)
 
-if TARGET_SPARX5
+if SOC_SPARX5
 
 config SYS_BOARD
 	default "sparx5"

@@ -1920,19 +1920,8 @@ config TARGET_TEN64
 
 config TARGET_SPARX5
 	bool "Support Microchip Sparx5 platform"
-	select ARM64
-	select ARMV8_SET_SMPEN
-	select ARMV8_MULTIENTRY
-	select ARMV8_SPIN_TABLE
-	select ARCH_MISC_INIT
-	select GICV3
-	select DM
-	select DM_GPIO
-	select DM_SERIAL
-	select OF_CONTROL
-	select SYS_NS16550
-	imply CMD_DM
-	  help
+	select SOC_SPARX5
+	help
 	  Support for Microchip Sparx5 reference board platform. It supports
 	  2Gb DDR, and 2 A53 cores.
 
@@ -2158,6 +2147,25 @@ config ARCH_GXP
 	imply CMD_DM
 
 endchoice
+
+config SOC_SPARX5
+	bool
+	select ARM64
+	select ARMV8_SET_SMPEN
+	select ARMV8_MULTIENTRY
+	select ARMV8_SPIN_TABLE
+	select ARCH_MISC_INIT
+	select GICV3
+	select DM
+	select DM_GPIO
+	select DM_SERIAL
+	select OF_CONTROL
+	select SYS_NS16550
+	imply CMD_DM
+	help
+	  The Sparx5 SoC itself, independent of which board carries it.
+	  Board targets select this; SoC-level drivers and the machine and
+	  devicetree wiring depend on it rather than on any one board.
 
 config SUPPORT_PASSING_ATAGS
 	bool "Support pre-devicetree ATAG-based booting"
