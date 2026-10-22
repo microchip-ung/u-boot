@@ -57,6 +57,15 @@ struct udevice;
 #define PHY_10G_FEATURES	(PHY_GBIT_FEATURES | \
 				SUPPORTED_10000baseT_Full)
 
+/*
+ * How long to wait for a port to show any sign of a link partner before
+ * treating it as unconnected, in ms. Distinct from PHY_ANEG_TIMEOUT, which
+ * bounds the negotiation itself once a partner is known to be there.
+ */
+#ifndef PHY_SIGNAL_TIMEOUT
+#define PHY_SIGNAL_TIMEOUT	3000
+#endif
+
 #ifndef PHY_ANEG_TIMEOUT
 #define PHY_ANEG_TIMEOUT	4000
 #endif
