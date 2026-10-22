@@ -28,4 +28,16 @@ config SPARX5_SKIP_DRAM_INIT
 	  only safe for images entered directly into already-initialized
 	  DRAM (e.g. via JTAG), never for a normal boot from reset.
 
+config CMD_MALIBU_PROBE
+	bool "LAN8044 (Malibu-25) bring-up commands"
+	depends on PHY_MICROCHIP_LAN80XX && CMDLINE
+	select CMD_MDIO
+	help
+	  Add malibu_probe, malibu_link, malibu_link_line, malibu_status and
+	  malibu_sfp, which reach a LAN8044 over a raw MIIM bus: identify the
+	  PHY at an address, bring a channel up at a fixed speed, report its
+	  SerDes and PCS state, and read its SFP cage and module EEPROM.
+	  They work apart from the switch driver's configuration of the same
+	  channels, for board bring-up and fault finding.
+
 endif
