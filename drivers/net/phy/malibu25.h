@@ -73,6 +73,9 @@ int malibu25_config_line(struct phy_device *phydev, int speed,
 			 enum malibu25_fec line_fec);
 
 void malibu25_dump_status(struct phy_device *phydev);
+#ifdef CONFIG_CMD_MALIBU_DEBUG
+void malibu25_dump_eq(struct phy_device *phydev);
+#endif
 
 /*
  * Summary of one channel, enough to tabulate a whole device. Everything here
@@ -126,6 +129,35 @@ int malibu25_traffic_resume(struct phy_device *phydev);
  */
 int malibu25_rsfec_fifo_kick(struct phy_device *phydev, bool line);
 
+#ifdef CONFIG_CMD_MALIBU_DEBUG
+/*
+ * Modes for the repeatability harness below. They differ only in how the link
+ * is perturbed, so comparing their tallies tells which end of the link the
+ * intermittent bad receive state originates in.
+ */
+enum malibu25_soak_mode {
+	MALIBU25_SOAK_TX_RESTART,		/* restart the transmitter */
+	MALIBU25_SOAK_TX_RESTART_RX_HELD,	/* ... receiver held in reset */
+	MALIBU25_SOAK_MACRO_RESTART,		/* restart the analog macro */
+	MALIBU25_SOAK_RECONFIGURE,		/* re-run the whole config */
+	MALIBU25_SOAK_RECONFIGURE_RX_HELD,	/* ... receiver held in reset */
+	MALIBU25_SOAK_SELFTEST,			/* grade it with the self test */
+	MALIBU25_SOAK_MODE_MAX,
+};
+
+/*
+ * Reset a channel's analog receive front end -- the continuous-time equaliser,
+ * the phase interpolator and the deserialiser demux, alongside the digital DFE
+ * and CDR -- leaving the far transmitter alone. The strongest recovery
+ * available at the receiver, and the only one reaching the stages ahead of the
+ * DFE. Two of the bits have no configured value in this driver or the
+ * reference, so the values found are restored rather than assumed, and
+ * reported in @pre_2b and @pre_2e when those are given.
+ */
+int malibu25_restart_rx_analog(struct phy_device *phydev, u16 *pre_2b,
+			       u16 *pre_2e);
+
+#endif
 /*
  * Frame-level counts from the chip's own packet monitor, which sits in the
  * datapath and counts what passes rather than what the PCS thinks of the
@@ -147,6 +179,37 @@ int malibu25_pkt_mon_read(struct phy_device *phydev,
 int malibu25_block_errors(struct phy_device *phydev, bool line,
 			  u32 *errored, u32 *ber);
 
+#ifdef CONFIG_CMD_MALIBU_DEBUG
+int malibu25_soak(struct phy_device *tx, struct phy_device *rx,
+		  unsigned int iters, enum malibu25_soak_mode mode,
+		  unsigned int hold_ms, int speed,
+		  enum malibu25_media media, enum malibu25_fec grade);
+
+/*
+ * SerDes built-in self test. Measures bit errors on a lane directly, without
+ * needing a traffic source. Runs the serialiser free-running and so bypasses
+ * the PCS: this and PCS block lock are alternative measurements on the same
+ * lane, not simultaneous ones.
+ */
+int malibu25_prbs_start(struct phy_device *phydev, bool line, u8 pattern);
+
+int malibu25_serdes_loopback(struct phy_device *phydev, bool line, bool enable);
+
+int malibu25_prbs_rearm(struct phy_device *phydev, bool line);
+
+/*
+ * Transmit equalisation overrides for bench characterisation, so a soak run
+ * can be repeated against a different transmit eye without a rebuild. Take
+ * effect the next time a channel is configured, and apply to both sides.
+ * A negative value restores the media table's own setting.
+ */
+int malibu25_tx_tune_set(const char *name, int val);
+
+void malibu25_tx_tune_show(void);
+
+long malibu25_prbs_status(struct phy_device *phydev, bool line);
+
+#endif
 /*
  * Send one packet to the on-die MCU's mailbox and return whatever comes
  * back. Bench probe primitive, not a feature on its own -- see
@@ -289,6 +352,47 @@ int malibu25_mcu_kr_status(struct phy_device *phydev, bool line,
 int malibu25_mcu_kr_wait(struct phy_device *phydev, enum malibu25_kr_side side,
 			 unsigned int timeout_ms, struct malibu25_kr_status *st);
 
+#ifdef CONFIG_CMD_MALIBU_DEBUG
+/*
+ * Ports in the MCU's clause-73 configuration table, indexed the same way
+ * the log port mask is: line channels 0-3, then host channels 0-3.
+ */
+#define MALIBU25_KR_CFG_PORTS		8
+#define MALIBU25_KR_CFG_HOST_BASE	4
+
+/*
+ * Read back the whole clause-73 configuration table the MCU holds -- one
+ * word per port, whether or not that port was ever configured. This is the
+ * only way to tell whether the firmware retained an advertisement the host
+ * sent it: every register view shows what was resolved, not what was
+ * stored.
+ *
+ * The words use the same bit assignments the advertisement is built from,
+ * so a readback can be compared against what was set. Note the firmware
+ * adds bit 17 of its own accord on every port it has been given a
+ * configuration for; nothing the host sends sets it.
+ */
+int malibu25_mcu_kr_aneg_get(struct phy_device *phydev,
+			     u32 cfg[MALIBU25_KR_CFG_PORTS]);
+
+/*
+ * The firmware's own KR/ANEG trace. It records, per event, a microsecond
+ * timestamp, an IRQ vector, the state machine's state, and -- for
+ * autonegotiation events -- the link partner's base and next pages as the
+ * firmware received them. That last part is the point: nothing on the host
+ * side shows what the firmware actually saw arrive, only what a register
+ * reports afterwards.
+ *
+ * Reading it is: enable, reset the partition, run the negotiation, then walk
+ * the partition with malibu25_mcu_mem_read(). Record layout, the IRQ vector
+ * and the base-page fields are all in malibu25_mcu.h.
+ */
+int malibu25_mcu_kr_log_enable(struct phy_device *phydev, u8 port_mask);
+int malibu25_mcu_kr_log_reset(struct phy_device *phydev, u32 addr, u32 len);
+int malibu25_kr_log_partition(u8 port_mask, int channel_id,
+			      enum malibu25_kr_side side, u32 *addr, u32 *len);
+
+#endif
 /* Read MCU data RAM. Bounded by the mailbox's maximum payload per call. */
 int malibu25_mcu_mem_read(struct phy_device *phydev, u32 addr, u8 *buf,
 			  int len);

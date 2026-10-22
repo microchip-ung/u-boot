@@ -906,6 +906,155 @@ int malibu25_mcu_kr_aneg_start(struct phy_device *phydev, int channel_id,
 	return malibu25_rsfec_fifo_kick(phydev, side == MALIBU25_KR_LINE);
 }
 
+#ifdef CONFIG_CMD_MALIBU_DEBUG
+/**
+ * malibu25_mcu_kr_aneg_get() - read back the MCU's clause-73 config table
+ * @phydev: any channel of the package -- the table covers all eight ports
+ * @cfg: filled with one configuration word per port, indexed line channels
+ *       0-3 then host channels 0-3
+ *
+ * The counterpart of SET_ANEGKR_CFG, and the only way to see what the
+ * firmware actually stored rather than what was sent to it. Nothing in the
+ * vendor tree issues this command, so both shapes were established on
+ * hardware -- see the command ID in the header for what that established.
+ *
+ * Unconfigured ports read back as zero. A port that has been configured
+ * carries the advertisement word that was set for it, plus bit 17, which the
+ * firmware raises itself.
+ */
+int malibu25_mcu_kr_aneg_get(struct phy_device *phydev,
+			     u32 cfg[MALIBU25_KR_CFG_PORTS])
+{
+	u8 resp[M25_MCU_PKT_MAX_LEN];
+	int len, i, ret;
+
+	/*
+	 * No request payload: this command is refused outright if given one,
+	 * the channel/side select its siblings all take included.
+	 */
+	ret = m25_mcu_command(phydev, M25_MCU_CMD_GET_ANEGKR_CFG, NULL, 0,
+			      resp, &len);
+	if (ret < 0)
+		return ret;
+
+	if (len != MALIBU25_KR_CFG_PORTS * 4) {
+		printf("%s: addr %d: GET_ANEGKR_CFG returned %d bytes, expected %d\n",
+		       phydev->bus->name, phydev->addr, len,
+		       MALIBU25_KR_CFG_PORTS * 4);
+		return -EIO;
+	}
+
+	for (i = 0; i < MALIBU25_KR_CFG_PORTS; i++) {
+		const u8 *w = resp + M25_MCU_PKT_HDR_LEN + i * 4;
+
+		cfg[i] = w[0] | w[1] << 8 | w[2] << 16 | (u32)w[3] << 24;
+	}
+
+	return 0;
+}
+
+/**
+ * malibu25_kr_log_partition() - where one port's KR log lives
+ * @port_mask: the set of ports tracing, as handed to
+ *             malibu25_mcu_kr_log_enable()
+ * @channel_id: the channel's index within its package, 0-3
+ * @side: which side -- one side only, since each is its own port here
+ * @addr: filled in with the partition's start address
+ * @len: filled in with its length
+ *
+ * The log region is divided evenly between the tracing ports, in ascending
+ * order of their mask bits. So a partition's address is not a property of
+ * the port alone: enabling a second port halves the first one's space and
+ * moves everything after it. Callers must pass the same mask they enabled.
+ *
+ * Pure arithmetic -- no register or mailbox access.
+ */
+int malibu25_kr_log_partition(u8 port_mask, int channel_id,
+			      enum malibu25_kr_side side, u32 *addr, u32 *len)
+{
+	int nports = 0, index = -1, bit, i;
+
+	if (channel_id < 0 || channel_id > 3)
+		return -EINVAL;
+	if (side != MALIBU25_KR_LINE && side != MALIBU25_KR_HOST)
+		return -EINVAL;
+
+	bit = channel_id + (side == MALIBU25_KR_HOST ?
+			    M25_MCU_KR_SIDE_HOST_SHIFT :
+			    M25_MCU_KR_SIDE_LINE_SHIFT);
+	if (!(port_mask & BIT(bit)))
+		return -ENOENT;
+
+	for (i = 0; i < 8; i++) {
+		if (!(port_mask & BIT(i)))
+			continue;
+		if (i == bit)
+			index = nports;
+		nports++;
+	}
+
+	if (nports < 1 || nports > M25_KR_LOG_MAX_PORTS)
+		return -EINVAL;
+
+	*len = M25_KR_LOG_REGION_LEN / nports;
+	*addr = M25_KR_LOG_BASE + *len * index;
+
+	return 0;
+}
+
+/**
+ * malibu25_mcu_kr_log_enable() - turn the firmware's KR trace on or off
+ * @phydev: any channel of the package -- the mask selects which are traced
+ * @port_mask: the complete set to trace, line channels 0-3 in bits 0-3 and
+ *             host channels 0-3 in bits 4-7
+ *
+ * The mask is absolute, not a change: the firmware stores what it is given,
+ * so disabling one port means resending the mask without that bit. At most
+ * four ports can be traced at once, and each one traced shrinks every
+ * partition -- see malibu25_kr_log_partition().
+ *
+ * Passing 0 disables tracing entirely. The vendor's host code refuses that
+ * case rather than sending it, so whether the firmware accepts it is
+ * untested; a refusal here is not necessarily a fault.
+ */
+int malibu25_mcu_kr_log_enable(struct phy_device *phydev, u8 port_mask)
+{
+	if (hweight8(port_mask) > M25_KR_LOG_MAX_PORTS)
+		return -EINVAL;
+
+	return m25_mcu_command(phydev, M25_MCU_CMD_ENABLE_KR_LOG, &port_mask,
+			       1, NULL, NULL);
+}
+
+/**
+ * malibu25_mcu_kr_log_reset() - zero a region of KR log memory
+ * @phydev: the channel whose MCU owns the memory
+ * @addr: start address in MCU data RAM
+ * @len: how many bytes to clear
+ *
+ * Worth doing before every negotiation being investigated: the records are
+ * appended, and an old run left in place is indistinguishable from a new one
+ * except by timestamp.
+ */
+int malibu25_mcu_kr_log_reset(struct phy_device *phydev, u32 addr, u32 len)
+{
+	u8 param[6];
+
+	if (len > 0xffff)
+		return -EINVAL;
+
+	param[0] = addr & 0xff;
+	param[1] = (addr >> 8) & 0xff;
+	param[2] = (addr >> 16) & 0xff;
+	param[3] = (addr >> 24) & 0xff;
+	param[4] = len & 0xff;
+	param[5] = (len >> 8) & 0xff;
+
+	return m25_mcu_command(phydev, M25_MCU_CMD_RESET_KR_LOG, param,
+			       sizeof(param), NULL, NULL);
+}
+
+#endif
 static int m25_mcu_kr_hcd_speed(u8 hcd)
 {
 	switch (hcd) {

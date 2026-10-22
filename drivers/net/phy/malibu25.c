@@ -93,6 +93,20 @@
 #define M25_LANE_2E			M25_LANE(0x2e)
 #define M25_LANE_2E_RSTN_DFEDIG		BIT(5)
 
+#ifdef CONFIG_CMD_MALIBU_DEBUG
+/*
+ * The stages ahead of the DFE: the phase interpolator, the analog
+ * continuous-time equaliser and the deserialiser demux. Only the equaliser is
+ * configured, from the per-speed table; the other two are left at their
+ * hardware reset value by this driver and by the reference alike, so anything
+ * pulsing them must restore what it found rather than assume a value.
+ */
+#define M25_LANE_2E_PI_RSTN		BIT(6)
+#define M25_LANE_2E_CTLE_RSTN		BIT(7)
+#define M25_LANE_2B			M25_LANE(0x2b)
+#define M25_LANE_2B_RSTN_DMUX_SUBR	BIT(4)
+
+#endif
 /* SLICE, per side. Unlike the PMA, the two sides differ in layout. */
 #define M25_SLICE_SD25G_RESET		0x8100	/* same offset both sides */
 #define M25_SLICE_SD25G_BASECK_RST	BIT(0)
@@ -307,6 +321,70 @@ static int m25_field(u16 val, u16 mask, u8 shift)
 	return (val << shift) & mask;
 }
 
+#ifdef CONFIG_CMD_MALIBU_DEBUG
+/*
+ * Transmit equalisation overrides, for characterising how much of the
+ * intermittent receive fault rate is a property of our own transmit eye. Each
+ * entry forces one transmit field on both sides; -1 leaves the media table's
+ * value in place. Applied at configuration time, so a channel has to be
+ * reconfigured for a change to take effect.
+ */
+static struct m25_tx_tune {
+	int tap_dly2;
+	int tap_dly;
+	int tap_adv;
+	int tap_main;
+	int en_adv;
+	int en_dly;
+	int en_main;
+} m25_tx_tune = { -1, -1, -1, -1, -1, -1, -1 };
+
+static const struct m25_tx_tune_field {
+	const char *name;
+	int *val;
+	u16 max;
+} m25_tx_tune_fields[] = {
+	{ "tap_dly2", &m25_tx_tune.tap_dly2, 0x0f },
+	{ "tap_dly",  &m25_tx_tune.tap_dly,  0x1f },
+	{ "tap_adv",  &m25_tx_tune.tap_adv,  0x0f },
+	{ "tap_main", &m25_tx_tune.tap_main, 0x01 },
+	{ "en_adv",   &m25_tx_tune.en_adv,   0x01 },
+	{ "en_dly",   &m25_tx_tune.en_dly,   0x01 },
+	{ "en_main",  &m25_tx_tune.en_main,  0x01 },
+};
+
+int malibu25_tx_tune_set(const char *name, int val)
+{
+	int i;
+
+	for (i = 0; i < (int)ARRAY_SIZE(m25_tx_tune_fields); i++) {
+		if (strcmp(name, m25_tx_tune_fields[i].name))
+			continue;
+		if (val > (int)m25_tx_tune_fields[i].max)
+			return -EINVAL;
+		*m25_tx_tune_fields[i].val = val < 0 ? -1 : val;
+		return 0;
+	}
+
+	return -ENOENT;
+}
+
+void malibu25_tx_tune_show(void)
+{
+	int i;
+
+	for (i = 0; i < (int)ARRAY_SIZE(m25_tx_tune_fields); i++) {
+		const char *name = m25_tx_tune_fields[i].name;
+		int val = *m25_tx_tune_fields[i].val;
+
+		if (val < 0)
+			printf("  %-9s from media table\n", name);
+		else
+			printf("  %-9s 0x%02x forced\n", name, val);
+	}
+}
+
+#endif
 /*
  * Program one side's SerDes. The CMU block sets up the PLL and clock
  * dividers for the line rate; the LANE block sets up the transmit driver,
@@ -322,9 +400,28 @@ static int m25_serdes_config_side(struct phy_device *phydev, int mmd,
 				  const struct malibu25_media_conf *mv,
 				  bool pol_tx_inv, bool pol_rx_inv)
 {
+#ifdef CONFIG_CMD_MALIBU_DEBUG
+	struct malibu25_media_conf tuned = *mv;
+#endif
 	int ret, val;
 	u32 waited;
 
+#ifdef CONFIG_CMD_MALIBU_DEBUG
+	if (m25_tx_tune.tap_dly >= 0)
+		tuned.ln_cfg_tap_dly_4_0 = m25_tx_tune.tap_dly;
+	if (m25_tx_tune.tap_adv >= 0)
+		tuned.ln_cfg_tap_adv_3_0 = m25_tx_tune.tap_adv;
+	if (m25_tx_tune.tap_main >= 0)
+		tuned.ln_cfg_tap_main = m25_tx_tune.tap_main;
+	if (m25_tx_tune.en_adv >= 0)
+		tuned.ln_cfg_en_adv = m25_tx_tune.en_adv;
+	if (m25_tx_tune.en_dly >= 0)
+		tuned.ln_cfg_en_dly = m25_tx_tune.en_dly;
+	if (m25_tx_tune.en_main >= 0)
+		tuned.ln_cfg_en_main = m25_tx_tune.en_main;
+	mv = &tuned;
+
+#endif
 	/* Toggle the external configuration reset */
 	ret = phy_modify_mmd(phydev, mmd, M25_PMA_SD_LANE_CFG_0,
 			     M25_PMA_SD_LANE_CFG_0_EXT_RST,
@@ -637,6 +734,16 @@ static int m25_serdes_config_side(struct phy_device *phydev, int mmd,
 			     m25_field(sd->ln_cfg_bw_1_0, GENMASK(5, 4), 4));
 	if (ret < 0)
 		return ret;
+#ifdef CONFIG_CMD_MALIBU_DEBUG
+	/* The value the reference's misplaced write leaves, for comparison */
+	if (m25_tx_tune.tap_dly2 >= 0) {
+		ret = phy_modify_mmd(phydev, mmd, M25_LANE(0x05), GENMASK(3, 0),
+				     m25_field(m25_tx_tune.tap_dly2,
+					       GENMASK(3, 0), 0));
+		if (ret < 0)
+			return ret;
+	}
+#endif
 
 	ret = phy_modify_mmd(phydev, mmd, M25_LANE(0x0b), BIT(0),
 			     m25_field(sd->ln_cfg_txcal_man_en, BIT(0), 0));
@@ -1100,6 +1207,49 @@ static int m25_fec_counters(struct phy_device *phydev, int pma_mmd,
 	return 0;
 }
 
+#ifdef CONFIG_CMD_MALIBU_DEBUG
+/*
+ * Clause 74's equivalent. It has no status register of its own -- the PCS
+ * block lock and HI_BER above it stay valid, because the code decodes below
+ * the PCS -- and no symbol-error count. Clear-on-read like the Reed-Solomon
+ * counters, so a caller wanting one trial's errors in isolation needs the
+ * same discard-then-window discipline.
+ */
+static int m25_fec74_counters(struct phy_device *phydev, int pma_mmd,
+			      struct m25_fec_counters *c)
+{
+	static const struct {
+		u16 lo;
+		u16 hi;
+		size_t off;
+	} counters[] = {
+		{ M25_BASE_R_FEC_CCW_LO, M25_BASE_R_FEC_CCW_HI,
+		  offsetof(struct m25_fec_counters, corrected) },
+		{ M25_BASE_R_FEC_NCCW_LO, M25_BASE_R_FEC_NCCW_HI,
+		  offsetof(struct m25_fec_counters, uncorrected) },
+	};
+	unsigned int i;
+
+	memset(c, 0, sizeof(*c));
+
+	for (i = 0; i < ARRAY_SIZE(counters); i++) {
+		int lo, hi;
+
+		lo = phy_read_mmd(phydev, pma_mmd, counters[i].lo);
+		if (lo < 0)
+			return lo;
+		hi = phy_read_mmd(phydev, pma_mmd, counters[i].hi);
+		if (hi < 0)
+			return hi;
+
+		*(u32 *)((char *)c + counters[i].off) =
+			((u32)(hi & 0xffff) << 16) | (lo & 0xffff);
+	}
+
+	return 0;
+}
+
+#endif
 /*
  * 1G runs the 8b/10b PCS1G block. The two PCS enables are mutually exclusive,
  * and none of the 25G controls carry over: there is no rate selector, no BER
@@ -1807,6 +1957,686 @@ void malibu25_dump_status(struct phy_device *phydev)
 	}
 }
 
+#ifdef CONFIG_CMD_MALIBU_DEBUG
+/*
+ * malibu25_dump_eq() - print one channel's equaliser state, both sides
+ *
+ * The transmit taps as they stand in the lane registers, which clause-72
+ * training on that side leaves holding the trained values, and the
+ * receiver's adapted DFE taps, data level, VGA and CTLE codes. Read only:
+ * the lane page is selected as malibu25_dump_status() selects it and nothing
+ * else is written, so a link can be examined in whatever state it is in.
+ * The field layout follows the vendor's equalisation status readout.
+ */
+void malibu25_dump_eq(struct phy_device *phydev)
+{
+	static const struct {
+		const char *name;
+		int pma_mmd;
+	} sides[] = {
+		{ "line", M25_MMD_LINE_PMA },
+		{ "host", M25_MMD_HOST_PMA },
+	};
+	static const u16 regs[] = {
+		0x00, 0x01, 0x03, 0x04, 0x05, 0x06, 0x07, 0x0e, 0x0f, 0x15,
+		0x1c, 0x21, 0x22, 0xc8, 0xca, 0xcb, 0xcc, 0xcd, 0xce, 0xcf,
+		0xdd,
+	};
+	int v[0x100];
+	int i, j;
+
+	printf("LAN8044 @ addr %d equalisation:\n", phydev->addr);
+	for (i = 0; i < ARRAY_SIZE(sides); i++) {
+		int pma = sides[i].pma_mmd;
+
+		phy_write_mmd(phydev, pma, M25_CMU_FF, M25_PAGE_LANE);
+		for (j = 0; j < ARRAY_SIZE(regs); j++) {
+			v[regs[j]] = phy_read_mmd(phydev, pma, M25_LANE(regs[j]));
+			if (v[regs[j]] < 0) {
+				printf("  %s: read of lane 0x%02x failed (%d)\n",
+				       sides[i].name, regs[j], v[regs[j]]);
+				break;
+			}
+		}
+		if (j < ARRAY_SIZE(regs))
+			continue;
+
+		printf("  %s tx: dly=%d adv=%d dly2=%d main=%d en(adv,dly2,dly,main)=%d%d%d%d drv=%d/%d\n",
+		       sides[i].name, v[0x03] & 0x1f, (v[0x06] >> 4) & 0xf,
+		       v[0x05] & 0xf, !!(v[0x04] & BIT(5)), !!(v[0x07] & BIT(0)),
+		       !!(v[0x07] & BIT(1)), !!(v[0x07] & BIT(2)),
+		       !!(v[0x06] & BIT(0)), v[0x01] & 0x7, v[0x00] & 0xf);
+		printf("  %s rx: dfe %s taps_en=0x%02x H1=%d H2=%d H3=%d H4=%d H5=%d dlev=%d vgar=%d eqc=%d | forced vga=%d eqr=%d eqc=%d\n",
+		       sides[i].name,
+		       v[0x0e] & BIT(2) ? "adaptive" :
+		       v[0x15] ? "manual" : "off",
+		       v[0x0f] & 0x1f, v[0xca] & 0x1f, v[0xcb] & 0x1f,
+		       v[0xcc] & 0xf, v[0xcd] & 0xf, v[0xce] & 0xf,
+		       v[0xcf] & 0x7f, (v[0xc8] >> 4) & 0xf, (v[0xdd] >> 4) & 0xf,
+		       v[0x21] & 0x1f, v[0x22] & 0xf, (v[0x1c] >> 4) & 0xf);
+	}
+}
+
+/*
+ * Repeatability harness for the intermittent bad receive state that follows a
+ * transmitter restart: the far end keeps block lock but sits in HI_BER with
+ * live bit errors, while every SerDes status on both ends reads healthy and
+ * no register differs between a good and a bad outcome. The event is only a
+ * few percent per restart, far too rare to characterise one link cycle at a
+ * time from the console, so the loop runs here and reports just the tally.
+ *
+ * Transitions are counted apart from the total because they answer two
+ * different questions: good-to-bad measures how often a restart causes the
+ * fault, and bad-to-good how often the same restart clears one already there.
+ *
+ * @hold_ms is how long the transmitter stays in reset, i.e. how long the far
+ * end sees no signal at all. It matters a great deal: a restart short enough
+ * that the receiver never loses its adaptation is harmless, while one long
+ * enough to force a full reacquisition is what provokes the fault.
+ */
+/*
+ * SerDes built-in self test. The lane can generate a pseudo-random bit
+ * sequence and, independently, check an incoming one against the same
+ * polynomial, giving a bit error count without any traffic source.
+ *
+ * The generator runs the serialiser free-running, bypassing PCS timing, so
+ * this and PCS block lock are alternative measurements on the same lane
+ * rather than simultaneous ones -- starting the BIST will drop block lock,
+ * and reconfiguring the link restores it.
+ */
+#define M25_LANE_33			M25_LANE(0x33)
+#define M25_LANE_33_BIST_EN		BIT(0)
+#define M25_LANE_33_BIST_ERRINJEC	BIT(1)
+#define M25_LANE_33_BIST_MODE_MASK	GENMASK(6, 4)
+#define M25_LANE_33_BIST_MODE_SHIFT	4
+#define M25_LANE_34			M25_LANE(0x34)
+#define M25_LANE_34_BIST_CHK		BIT(0)
+#define M25_LANE_34_BIST_CHK_ZERO	BIT(1)
+#define M25_LANE_34_BIST_ERRSTOP	BIT(2)
+#define M25_LANE_34_FREE_RUN_MODE	BIT(4)
+#define M25_LANE_E0			M25_LANE(0xe0)
+#define M25_LANE_E0_BIST_RUN		BIT(0)
+#define M25_LANE_E0_BIST_OK		BIT(1)
+#define M25_LANE_E0_BIST_ERR		BIT(2)
+#define M25_LANE_E0_BIST_DONE		BIT(3)
+#define M25_LANE_E1			M25_LANE(0xe1)
+
+/**
+ * malibu25_prbs_start() - run the SerDes BIST generator and checker on one side
+ * @phydev: the channel
+ * @line: true for the line side, false for the host side
+ * @pattern: 0=PRBS7 1=PRBS9 2=PRBS11 3=PRBS15 4=PRBS23 5=PRBS31 6=clock
+ *
+ * Enables both the generator and the checker, so with the far end of a cable
+ * also generating the same pattern each side counts errors in what it
+ * receives. The error counter saturates rather than wrapping.
+ */
+int malibu25_prbs_start(struct phy_device *phydev, bool line, u8 pattern)
+{
+	int mmd = line ? M25_MMD_LINE_PMA : M25_MMD_HOST_PMA;
+	int ret;
+
+	if (pattern > 7)
+		return -EINVAL;
+
+	ret = phy_write_mmd(phydev, mmd, M25_CMU_FF, M25_PAGE_LANE);
+	if (ret < 0)
+		return ret;
+
+	/* Disable before reprogramming the pattern */
+	ret = phy_modify_mmd(phydev, mmd, M25_LANE_33, M25_LANE_33_BIST_EN, 0);
+	if (ret < 0)
+		return ret;
+	ret = phy_modify_mmd(phydev, mmd, M25_LANE_33,
+			     M25_LANE_33_BIST_MODE_MASK,
+			     m25_field(pattern, M25_LANE_33_BIST_MODE_MASK,
+				       M25_LANE_33_BIST_MODE_SHIFT));
+	if (ret < 0)
+		return ret;
+
+	/* The pattern generator is picked up out of a macro reset */
+	ret = phy_modify_mmd(phydev, mmd, M25_SLICE_SD25G_RESET,
+			     M25_SLICE_SD25G_MACRO_RST,
+			     M25_SLICE_SD25G_MACRO_RST);
+	if (ret < 0)
+		return ret;
+	ret = phy_modify_mmd(phydev, mmd, M25_SLICE_SD25G_RESET,
+			     M25_SLICE_SD25G_MACRO_RST, 0);
+	if (ret < 0)
+		return ret;
+
+	ret = phy_write_mmd(phydev, mmd, M25_CMU_FF, M25_PAGE_LANE);
+	if (ret < 0)
+		return ret;
+	ret = phy_modify_mmd(phydev, mmd, M25_LANE_34,
+			     M25_LANE_34_FREE_RUN_MODE,
+			     M25_LANE_34_FREE_RUN_MODE);
+	if (ret < 0)
+		return ret;
+	ret = phy_modify_mmd(phydev, mmd, M25_LANE_33, M25_LANE_33_BIST_EN,
+			     M25_LANE_33_BIST_EN);
+	if (ret < 0)
+		return ret;
+
+	/* Checker: no error injection, saturate the counter, then enable */
+	ret = phy_modify_mmd(phydev, mmd, M25_LANE_34, M25_LANE_34_BIST_CHK, 0);
+	if (ret < 0)
+		return ret;
+	ret = phy_modify_mmd(phydev, mmd, M25_LANE_33,
+			     M25_LANE_33_BIST_ERRINJEC, 0);
+	if (ret < 0)
+		return ret;
+	ret = phy_modify_mmd(phydev, mmd, M25_LANE_34, M25_LANE_34_BIST_ERRSTOP,
+			     M25_LANE_34_BIST_ERRSTOP);
+	if (ret < 0)
+		return ret;
+
+	return phy_modify_mmd(phydev, mmd, M25_LANE_34, M25_LANE_34_BIST_CHK,
+			      M25_LANE_34_BIST_CHK);
+}
+
+/**
+ * malibu25_serdes_loopback() - loop a side's serialiser back into its own
+ *	deserialiser, inside the SerDes
+ * @phydev: the channel
+ * @line: true for the line side, false for the host side
+ * @enable: true to close the loop, false to restore normal operation
+ *
+ * Nothing external is needed, so this isolates the SerDes from the cable and
+ * from the far end. Required for the BIST checker to synchronise, since it
+ * compares against the local generator.
+ *
+ * Receive polarity has to be de-inverted here: the inversion normally applied
+ * compensates for one inside the package, which the internal loop does not
+ * pass through.
+ */
+int malibu25_serdes_loopback(struct phy_device *phydev, bool line, bool enable)
+{
+	int mmd = line ? M25_MMD_LINE_PMA : M25_MMD_HOST_PMA;
+	int ret;
+
+	ret = phy_write_mmd(phydev, mmd, M25_CMU_FF, M25_PAGE_LANE);
+	if (ret < 0)
+		return ret;
+
+	/* Far-end loop must be off for the near-end loop to take effect */
+	ret = phy_modify_mmd(phydev, mmd, M25_LANE(0x04), BIT(1), 0);
+	if (ret < 0)
+		return ret;
+	ret = phy_modify_mmd(phydev, mmd, M25_LANE(0x1e), BIT(4), 0);
+	if (ret < 0)
+		return ret;
+
+	ret = phy_modify_mmd(phydev, mmd, M25_LANE(0x04), BIT(0),
+			     enable ? BIT(0) : 0);
+	if (ret < 0)
+		return ret;
+	ret = phy_modify_mmd(phydev, mmd, M25_LANE(0x19), BIT(3),
+			     enable ? BIT(3) : 0);
+	if (ret < 0)
+		return ret;
+	ret = phy_modify_mmd(phydev, mmd, M25_LANE(0x40), BIT(3),
+			     enable ? 0 : BIT(3));
+	if (ret < 0)
+		return ret;
+
+	return phy_modify_mmd(phydev, mmd, M25_LANE(0x18), BIT(0), BIT(0));
+}
+
+/**
+ * malibu25_prbs_rearm() - restart the BIST checker, leaving the generator alone
+ *
+ * The checker only synchronises to a pattern already arriving, so on a cable
+ * it has to be armed after the far end is generating. This also clears the
+ * error count, which otherwise retains the mis-synchronised total.
+ */
+int malibu25_prbs_rearm(struct phy_device *phydev, bool line)
+{
+	int mmd = line ? M25_MMD_LINE_PMA : M25_MMD_HOST_PMA;
+	int ret;
+
+	ret = phy_write_mmd(phydev, mmd, M25_CMU_FF, M25_PAGE_LANE);
+	if (ret < 0)
+		return ret;
+
+	ret = phy_modify_mmd(phydev, mmd, M25_LANE_34, M25_LANE_34_BIST_CHK, 0);
+	if (ret < 0)
+		return ret;
+
+	return phy_modify_mmd(phydev, mmd, M25_LANE_34, M25_LANE_34_BIST_CHK,
+			      M25_LANE_34_BIST_CHK);
+}
+
+/**
+ * malibu25_prbs_status() - report SerDes BIST state and error count
+ *
+ * Returns the 32-bit error count, or negative on a read failure.
+ */
+long malibu25_prbs_status(struct phy_device *phydev, bool line)
+{
+	int mmd = line ? M25_MMD_LINE_PMA : M25_MMD_HOST_PMA;
+	u32 count = 0;
+	int ret, stat, i, byte;
+
+	ret = phy_write_mmd(phydev, mmd, M25_CMU_FF, M25_PAGE_LANE);
+	if (ret < 0)
+		return ret;
+
+	stat = phy_read_mmd(phydev, mmd, M25_LANE_E0);
+	if (stat < 0)
+		return stat;
+
+	for (i = 0; i < 4; i++) {
+		byte = phy_read_mmd(phydev, mmd, M25_LANE_E1 + i);
+		if (byte < 0)
+			return byte;
+		count |= (u32)(byte & 0xff) << (8 * i);
+	}
+
+	printf("  %s BIST: run=%d ok=%d err=%d done=%d errors=%lu%s\n",
+	       line ? "line" : "host",
+	       !!(stat & M25_LANE_E0_BIST_RUN),
+	       !!(stat & M25_LANE_E0_BIST_OK),
+	       !!(stat & M25_LANE_E0_BIST_ERR),
+	       !!(stat & M25_LANE_E0_BIST_DONE),
+	       (unsigned long)count,
+	       count == 0xffffffff ? " (saturated)" : "");
+
+	return (long)count;
+}
+
+/* Dump both SerDes register banks of a channel's line side. Used to compare a
+ * transmitter that came up good against one that came up degraded: any
+ * configuration register that differs identifies a write that did not take
+ * effect. Two consecutive good dumps establish which addresses simply read
+ * differently every time, so that they can be discounted.
+ */
+static void m25_dump_serdes(struct phy_device *phydev, const char *tag)
+{
+	static const struct {
+		const char *name;
+		u16 page;
+		u16 base;
+	} banks[] = {
+		{ "cmu",  M25_PAGE_CMU,  M25_CMU(0) },
+		{ "lane", M25_PAGE_LANE, M25_LANE(0) },
+		{ "pma",  M25_PAGE_LANE, 0x8000 },
+		{ "slic", M25_PAGE_LANE, 0x8100 },
+	};
+	unsigned int b, off;
+
+	for (b = 0; b < ARRAY_SIZE(banks); b++) {
+		phy_write_mmd(phydev, M25_MMD_LINE_PMA, M25_CMU_FF,
+			      banks[b].page);
+		for (off = 0; off < 0x100; off += 8) {
+			unsigned int i;
+
+			printf("%s %s %02x:", tag, banks[b].name, off);
+			for (i = 0; i < 8; i++)
+				printf(" %04x",
+				       phy_read_mmd(phydev, M25_MMD_LINE_PMA,
+						    banks[b].base + off + i) &
+				       0xffff);
+			printf("\n");
+		}
+	}
+	phy_write_mmd(phydev, M25_MMD_LINE_PMA, M25_CMU_FF, M25_PAGE_LANE);
+}
+
+/* Restart a channel's receive datapath: the PCS and KR receive functions
+ * only, leaving the analog receiver adapted exactly as it is. Clears anything
+ * the receive datapath itself is stuck on, and by construction cannot clear a
+ * bad equaliser or CDR adaptation.
+ */
+static int m25_restart_rx(struct phy_device *phydev)
+{
+	int ret;
+
+	ret = phy_modify_mmd(phydev, M25_MMD_LINE_PMA, M25_PMA_SD_DES_RST,
+			     M25_PMA_SD_DES_RST_KR_RX,
+			     M25_PMA_SD_DES_RST_KR_RX);
+	if (ret < 0)
+		return ret;
+	mdelay(2);
+
+	return phy_modify_mmd(phydev, M25_MMD_LINE_PMA, M25_PMA_SD_DES_RST,
+			      M25_PMA_SD_DES_RST_KR_RX, 0);
+}
+
+/*
+ * Make a channel's receiver acquire the incoming signal from scratch, by
+ * pulsing the digital DFE and CDR resets, and leave the far transmitter
+ * running throughout. This is the discriminator the datapath reset above
+ * cannot be: if a degraded link survives a genuinely fresh adaptation then the
+ * signal on the wire really is degraded, whereas if it clears, the receiver
+ * had merely adapted badly to a signal that was fine.
+ */
+static int m25_readapt_rx(struct phy_device *phydev)
+{
+	int mmd = M25_MMD_LINE_PMA;
+	int ret;
+
+	ret = phy_write_mmd(phydev, mmd, M25_CMU_FF, M25_PAGE_LANE);
+	if (ret < 0)
+		return ret;
+
+	ret = phy_modify_mmd(phydev, mmd, M25_LANE_2E, M25_LANE_2E_RSTN_DFEDIG,
+			     0);
+	if (ret < 0)
+		return ret;
+	ret = phy_modify_mmd(phydev, mmd, M25_LANE_1C, M25_LANE_1C_CDR_RSTN, 0);
+	if (ret < 0)
+		return ret;
+	mdelay(2);
+
+	ret = phy_modify_mmd(phydev, mmd, M25_LANE_2E, M25_LANE_2E_RSTN_DFEDIG,
+			     M25_LANE_2E_RSTN_DFEDIG);
+	if (ret < 0)
+		return ret;
+
+	return phy_modify_mmd(phydev, mmd, M25_LANE_1C, M25_LANE_1C_CDR_RSTN,
+			      M25_LANE_1C_CDR_RSTN);
+}
+
+/*
+ * The strongest recovery available at the receiver: reset the analog front end
+ * as well -- equaliser, phase interpolator and deserialiser demux -- alongside
+ * the digital DFE and CDR, with the far transmitter running throughout. Nothing
+ * else in the escalation reaches the stages ahead of the DFE, and a wholesale
+ * receive-PMA reset is what the switch side of this family offers as a recovery
+ * for a receiver that reports link without synchronisation. If a degraded link
+ * survives this, no reset applied at this end will clear it.
+ *
+ * @pre_2b and @pre_2e report the values found, since two of the bits have no
+ * configured value to compare against.
+ */
+int malibu25_restart_rx_analog(struct phy_device *phydev, u16 *pre_2b,
+			       u16 *pre_2e)
+{
+	int mmd = M25_MMD_LINE_PMA;
+	int ret, v2b, v2e;
+
+	ret = phy_write_mmd(phydev, mmd, M25_CMU_FF, M25_PAGE_LANE);
+	if (ret < 0)
+		return ret;
+
+	v2b = phy_read_mmd(phydev, mmd, M25_LANE_2B);
+	if (v2b < 0)
+		return v2b;
+	v2e = phy_read_mmd(phydev, mmd, M25_LANE_2E);
+	if (v2e < 0)
+		return v2e;
+	if (pre_2b)
+		*pre_2b = v2b;
+	if (pre_2e)
+		*pre_2e = v2e;
+
+	ret = phy_write_mmd(phydev, mmd, M25_LANE_2B,
+			    v2b & ~M25_LANE_2B_RSTN_DMUX_SUBR);
+	if (ret < 0)
+		return ret;
+	ret = phy_write_mmd(phydev, mmd, M25_LANE_2E,
+			    v2e & ~(M25_LANE_2E_CTLE_RSTN |
+				    M25_LANE_2E_PI_RSTN |
+				    M25_LANE_2E_RSTN_DFEDIG));
+	if (ret < 0)
+		return ret;
+	ret = phy_modify_mmd(phydev, mmd, M25_LANE_1C, M25_LANE_1C_CDR_RSTN, 0);
+	if (ret < 0)
+		return ret;
+	mdelay(2);
+
+	ret = phy_write_mmd(phydev, mmd, M25_LANE_2E, v2e);
+	if (ret < 0)
+		return ret;
+	ret = phy_write_mmd(phydev, mmd, M25_LANE_2B, v2b);
+	if (ret < 0)
+		return ret;
+	mdelay(2);
+
+	return phy_modify_mmd(phydev, mmd, M25_LANE_1C, M25_LANE_1C_CDR_RSTN,
+			      M25_LANE_1C_CDR_RSTN);
+}
+
+/* Read the self-test checker without printing, and report whether it is
+ * running error free. A checker that never locked is as much a failure as one
+ * counting errors, so treat a missing BIST_OK as bad too.
+ */
+static int m25_bist_failed(struct phy_device *phydev, u32 *errors)
+{
+	int mmd = M25_MMD_LINE_PMA;
+	u32 count = 0;
+	int ret, stat, i;
+
+	ret = phy_write_mmd(phydev, mmd, M25_CMU_FF, M25_PAGE_LANE);
+	if (ret < 0)
+		return ret;
+
+	stat = phy_read_mmd(phydev, mmd, M25_LANE_E0);
+	if (stat < 0)
+		return stat;
+
+	for (i = 0; i < 4; i++) {
+		int byte = phy_read_mmd(phydev, mmd, M25_LANE_E1 + i);
+
+		if (byte < 0)
+			return byte;
+		count |= (u32)(byte & 0xff) << (8 * i);
+	}
+
+	*errors = count;
+
+	return count || (stat & M25_LANE_E0_BIST_ERR) ||
+	       !(stat & M25_LANE_E0_BIST_OK);
+}
+
+/* Stop the self-test and hand the lane back to the PCS, deliberately without
+ * a macro reset: the point is to leave the analog macro in exactly the state
+ * the self-test just measured, so that a passing test means the transmitter
+ * that follows it is the one that passed.
+ */
+static int m25_bist_stop(struct phy_device *phydev)
+{
+	int mmd = M25_MMD_LINE_PMA;
+	int ret;
+
+	ret = phy_write_mmd(phydev, mmd, M25_CMU_FF, M25_PAGE_LANE);
+	if (ret < 0)
+		return ret;
+
+	ret = phy_modify_mmd(phydev, mmd, M25_LANE_33, M25_LANE_33_BIST_EN, 0);
+	if (ret < 0)
+		return ret;
+
+	return phy_modify_mmd(phydev, mmd, M25_LANE_34,
+			      M25_LANE_34_BIST_CHK | M25_LANE_34_FREE_RUN_MODE,
+			      0);
+}
+
+/* One reading of the observing channel's receive quality. */
+struct m25_soak_sample {
+	bool bad;
+	bool nolock;		/* bad because the receiver never locked */
+	u16 status;		/* whichever register carried the verdict */
+	unsigned int blocks;	/* errored 64b/66b blocks, without FEC */
+	unsigned int ber;	/* HI_BER events, without FEC */
+	unsigned int link_down;	/* link-down events, at 1G */
+	u32 corrected;		/* codewords the FEC repaired, with FEC */
+	u32 uncorrected;	/* codewords it could not, with FEC */
+};
+
+/*
+ * How long to count codewords for. At 25G a codeword is 5280 bits, so this
+ * window covers roughly a quarter of a million of them -- enough that a link
+ * degraded badly enough to matter cannot pass it by producing no uncorrected
+ * codeword at all.
+ */
+#define M25_FEC_WINDOW_MS	50
+
+/*
+ * The same idea at 1G, where the sticky bits rather than a counter carry the
+ * verdict: long enough that a link which came back up and then dropped again
+ * cannot slip through between the clear and the read.
+ */
+#define M25_PCS1G_WINDOW_MS	50
+
+/*
+ * Sample one channel after @settle_ms, discarding a first reading so that
+ * registers which latch or clear on read report the settled link rather than
+ * the perturbation that preceded it.
+ *
+ * Which registers report at all depends on the speed and on FEC. At 10G and
+ * 25G without FEC the 64b/66b receiver speaks directly and HI_BER is the
+ * verdict. With RS-FEC ahead of the PCS, HI_BER falls silent whether or not
+ * the channel is clean, so the codeword counters replace it: uncorrected
+ * codewords are the errors that still reach the datapath, and corrected ones
+ * grade the channel beneath. At 1G there is neither -- the 8b/10b receiver
+ * offers sticky bits and a link-down counter instead.
+ */
+static int m25_soak_sample(struct phy_device *rx, int speed,
+			   enum malibu25_fec grade,
+			   unsigned int settle_ms, struct m25_soak_sample *s)
+{
+	int stat1, stat2, pcs, ret;
+
+	memset(s, 0, sizeof(*s));
+	mdelay(settle_ms);
+
+	if (speed == SPEED_1000) {
+		/*
+		 * Clear the sticky bits and the counter only once the link has
+		 * had its settle time, then observe a window -- the same shape
+		 * as the FEC path, and for the same reason. Clearing earlier
+		 * would grade the outage and the reacquisition that follow
+		 * every restart, which are expected rather than faults.
+		 */
+		ret = phy_write_mmd(rx, M25_MMD_LINE_PCS,
+				    M25_PCS_CFG_PCS1G_STICKY,
+				    M25_PCS1G_STICKY_LINK_DOWN |
+				    M25_PCS1G_STICKY_OUT_OF_SYNC);
+		if (ret < 0)
+			return ret;
+		ret = phy_write_mmd(rx, M25_MMD_LINE_PCS,
+				    M25_PCS_CFG_PCS1G_LINK_DOWN_CNT, 0);
+		if (ret < 0)
+			return ret;
+		mdelay(M25_PCS1G_WINDOW_MS);
+
+		stat1 = phy_read_mmd(rx, M25_MMD_LINE_PCS,
+				     M25_PCS_CFG_PCS1G_LINK_STATUS);
+		stat2 = phy_read_mmd(rx, M25_MMD_LINE_PCS,
+				     M25_PCS_CFG_PCS1G_STICKY);
+		pcs = phy_read_mmd(rx, M25_MMD_LINE_PCS,
+				   M25_PCS_CFG_PCS1G_LINK_DOWN_CNT);
+		if (stat1 < 0 || stat2 < 0 || pcs < 0)
+			return -EIO;
+
+		s->status = stat2;
+		s->link_down = pcs & M25_PCS1G_LINK_DOWN_CNT_MASK;
+		/*
+		 * There is no block lock at this rate; comma alignment is what
+		 * the 8b/10b receiver reports, and a receiver that never
+		 * reaches it carries nothing at all. Tallied apart from the
+		 * trials that did synchronise and then lost it, for the same
+		 * reason as at the higher speeds.
+		 */
+		s->nolock = !(stat1 & M25_PCS1G_STATUS_SYNC);
+		s->bad = s->nolock ||
+			 !!(stat2 & (M25_PCS1G_STICKY_LINK_DOWN |
+				     M25_PCS1G_STICKY_OUT_OF_SYNC));
+
+		return 0;
+	}
+
+	if (grade == MALIBU25_FEC_RS) {
+		struct m25_fec_counters c;
+
+		/* Discard whatever accumulated during the outage. */
+		ret = m25_fec_counters(rx, M25_MMD_LINE_PMA, &c);
+		if (ret < 0)
+			return ret;
+		mdelay(M25_FEC_WINDOW_MS);
+		ret = m25_fec_counters(rx, M25_MMD_LINE_PMA, &c);
+		if (ret < 0)
+			return ret;
+
+		s->status = c.status;
+		s->corrected = c.corrected;
+		s->uncorrected = c.uncorrected;
+		/*
+		 * Loss of FEC alignment is this path's equivalent of never
+		 * acquiring block lock: the receiver carries nothing, and the
+		 * codeword counters stay silent rather than reporting errors.
+		 * Tallied apart from the erroring trials for the same reason,
+		 * so that a change pushing the link from erroring towards not
+		 * aligning cannot read as an improvement.
+		 */
+		s->nolock = !(c.status & M25_RSFEC_STATUS_FEC_ALIGN);
+		s->bad = c.uncorrected ||
+			 (c.status & M25_RSFEC_STATUS_HIGH_SER) ||
+			 s->nolock;
+
+		return 0;
+	}
+
+	phy_read_mmd(rx, M25_MMD_LINE_PCS, M25_PCS25G_BASER_STATUS1);
+	phy_read_mmd(rx, M25_MMD_LINE_PCS, M25_PCS25G_BASER_STATUS2);
+	mdelay(5);
+
+	stat1 = phy_read_mmd(rx, M25_MMD_LINE_PCS, M25_PCS25G_BASER_STATUS1);
+	stat2 = phy_read_mmd(rx, M25_MMD_LINE_PCS, M25_PCS25G_BASER_STATUS2);
+	pcs = phy_read_mmd(rx, M25_MMD_LINE_PCS, M25_PCS_CFG_PCS25G_STATUS);
+	if (stat1 < 0 || stat2 < 0 || pcs < 0)
+		return -EIO;
+
+	s->status = stat1;
+	s->blocks = stat2 & M25_BASER_STATUS2_ERR_CNT_MASK;
+	s->ber = (stat2 & M25_BASER_STATUS2_BER_CNT_MASK) >> 8;
+
+	/*
+	 * A receiver that never acquires block lock carries no traffic at
+	 * all, yet HI_BER can only be raised by a receiver that did lock --
+	 * so scoring on HI_BER alone would call the worse outcome good, and
+	 * would make any change that pushes the link from erroring towards
+	 * not locking look like an improvement. Both count as bad, and the
+	 * two are tallied apart so a shift between them stays visible.
+	 *
+	 * Block lock is taken from the vendor status register rather than
+	 * BASER_STATUS1, whose own block lock bit has been seen set on a
+	 * marginal link the vendor register reported unlocked.
+	 */
+	s->nolock = !(pcs & M25_PCS25G_STATUS_BLOCK_LOCK);
+	s->bad = s->nolock || !!(stat1 & M25_BASER_STATUS1_HIGH_BER);
+
+	/*
+	 * Clause 74 decodes below the PCS, so the verdict above still applies
+	 * unchanged; its block counters are an additional and strictly more
+	 * sensitive term. Uncorrected blocks mean errors the code could not
+	 * repair reached the PCS, which is a fault whether or not HI_BER has
+	 * tripped -- so this grading is a superset of the no-FEC one, and the
+	 * two remain comparable.
+	 */
+	if (grade == MALIBU25_FEC_BASE_R) {
+		struct m25_fec_counters c;
+
+		ret = m25_fec74_counters(rx, M25_MMD_LINE_PMA, &c);
+		if (ret < 0)
+			return ret;
+		mdelay(M25_FEC_WINDOW_MS);
+		ret = m25_fec74_counters(rx, M25_MMD_LINE_PMA, &c);
+		if (ret < 0)
+			return ret;
+
+		s->corrected = c.corrected;
+		s->uncorrected = c.uncorrected;
+		if (c.uncorrected)
+			s->bad = true;
+	}
+
+	return 0;
+}
+
+#endif
 /*
  * The chip's packet BIST monitor. Its registers live in MMD 9 at 0xe9xx, a
  * block of their own rather than part of the host PMA that shares the MMD.
@@ -1920,6 +2750,428 @@ int malibu25_pkt_mon_read(struct phy_device *phydev,
 	return ret < 0 ? ret : 0;
 }
 
+#ifdef CONFIG_CMD_MALIBU_DEBUG
+int malibu25_soak(struct phy_device *tx, struct phy_device *rx,
+		  unsigned int iters, enum malibu25_soak_mode mode,
+		  unsigned int hold_ms, int speed,
+		  enum malibu25_media media, enum malibu25_fec grade)
+{
+	unsigned int bad = 0, good_to_bad = 0, bad_to_good = 0, stuck = 0;
+	unsigned int worst_blocks = 0, worst_ber = 0, survived_rx_rst = 0;
+	unsigned int survived_readapt = 0, survived_fifo_kick = 0;
+	unsigned int survived_analog_rst = 0, survived_readapt2 = 0;
+	bool logged_analog = false;
+	u16 pre_2b = 0, pre_2e = 0;
+	unsigned int selftest_failed = 0, agreed_bad = 0, missed_bad = 0;
+	unsigned int nolock = 0, worst_link_down = 0;
+	u32 worst_corrected = 0, worst_uncorrected = 0;
+	unsigned int fec_active = 0;
+	bool was_bad = false, dumped_bad = false;
+	struct m25_soak_sample s;
+	unsigned int i, done;
+	const char *never;
+	int ret;
+
+	/*
+	 * The grading path is chosen from @speed and @grade, so a combination
+	 * the hardware cannot be in would silently grade against the wrong
+	 * registers rather than fail. Reject it here as well as in
+	 * malibu25_config_fixed(), which only runs in the reconfigure modes.
+	 */
+	if (grade >= MALIBU25_FEC_MAX) {
+		printf("%s: addr %d: grading code must be 0 to %d\n",
+		       rx->bus->name, rx->addr, MALIBU25_FEC_MAX - 1);
+		return -EINVAL;
+	}
+	if (grade == MALIBU25_FEC_RS && speed != SPEED_25000) {
+		printf("%s: addr %d: RS-FEC is a 25G code, not applicable at %dG\n",
+		       rx->bus->name, rx->addr, speed / 1000);
+		return -EINVAL;
+	}
+	if (grade == MALIBU25_FEC_BASE_R && speed == SPEED_1000) {
+		printf("%s: addr %d: clause 74 is not applicable at 1G\n",
+		       rx->bus->name, rx->addr);
+		return -EINVAL;
+	}
+
+	for (i = 0, done = iters; i < iters; i++) {
+		bool hold_rx = mode == MALIBU25_SOAK_TX_RESTART_RX_HELD ||
+			       mode == MALIBU25_SOAK_RECONFIGURE_RX_HELD;
+		bool reconfigure = mode == MALIBU25_SOAK_RECONFIGURE ||
+				   mode == MALIBU25_SOAK_RECONFIGURE_RX_HELD;
+		bool selftest = mode == MALIBU25_SOAK_SELFTEST;
+		bool local_bad = false;
+		u32 errors = 0;
+		bool is_bad;
+
+		if (hold_rx) {
+			ret = phy_modify_mmd(rx, M25_MMD_LINE_PMA,
+					     M25_PMA_SD_DES_RST,
+					     M25_PMA_SD_DES_RST_KR_RX,
+					     M25_PMA_SD_DES_RST_KR_RX);
+			if (ret < 0)
+				return ret;
+		}
+
+		if (selftest) {
+			/*
+			 * Loop the transmitter into its own receiver and run
+			 * the pattern checker over it. Starting the pattern
+			 * generator asserts the macro reset itself, so this
+			 * rolls the same dice as any other restart and then
+			 * grades the result locally, using nothing the far
+			 * end reports. Whether that local verdict matches the
+			 * far end's decides whether a driver that configures
+			 * only one end can tell a bad startup from a good one.
+			 */
+			ret = malibu25_serdes_loopback(tx, true, true);
+			if (ret)
+				return ret;
+			ret = malibu25_prbs_start(tx, true, 5);
+			if (ret)
+				return ret;
+			mdelay(20);
+			ret = malibu25_prbs_rearm(tx, true);
+			if (ret)
+				return ret;
+			mdelay(20);
+
+			ret = m25_bist_failed(tx, &errors);
+			if (ret < 0)
+				return ret;
+			local_bad = !!ret;
+			if (local_bad)
+				selftest_failed++;
+
+			ret = m25_bist_stop(tx);
+			if (ret)
+				return ret;
+			ret = malibu25_serdes_loopback(tx, true, false);
+			if (ret)
+				return ret;
+			mdelay(10);
+		} else if (reconfigure) {
+			ret = malibu25_config_fixed(tx, speed, media, media,
+						    true, grade,
+						    MALIBU25_FEC_NONE);
+			if (ret)
+				return ret;
+		} else if (mode == MALIBU25_SOAK_MACRO_RESTART) {
+			/*
+			 * Restart the analog macro without reprogramming
+			 * anything, so that the whole analog startup runs
+			 * again from an unchanged configuration.
+			 */
+			ret = phy_modify_mmd(tx, M25_MMD_LINE_PMA,
+					     M25_SLICE_SD25G_RESET,
+					     M25_SLICE_SD25G_MACRO_RST,
+					     M25_SLICE_SD25G_MACRO_RST);
+			if (ret < 0)
+				return ret;
+			mdelay(1);
+			ret = phy_modify_mmd(tx, M25_MMD_LINE_PMA,
+					     M25_SLICE_SD25G_RESET,
+					     M25_SLICE_SD25G_MACRO_RST, 0);
+			if (ret < 0)
+				return ret;
+			mdelay(10);
+		} else {
+			ret = phy_modify_mmd(tx, M25_MMD_LINE_PMA,
+					     M25_PMA_SD_SER_RST,
+					     M25_PMA_SD_SER_RST_KR_TX,
+					     M25_PMA_SD_SER_RST_KR_TX);
+			if (ret < 0)
+				return ret;
+			if (hold_ms)
+				mdelay(hold_ms);
+			else
+				udelay(100);
+			ret = phy_modify_mmd(tx, M25_MMD_LINE_PMA,
+					     M25_PMA_SD_SER_RST,
+					     M25_PMA_SD_SER_RST_KR_TX, 0);
+			if (ret < 0)
+				return ret;
+		}
+
+		/*
+		 * Release the receiver only once the transmitter is sending
+		 * again, so that it reacquires from an already steady signal
+		 * instead of adapting across the outage.
+		 */
+		if (hold_rx) {
+			mdelay(10);
+			ret = phy_modify_mmd(rx, M25_MMD_LINE_PMA,
+					     M25_PMA_SD_DES_RST,
+					     M25_PMA_SD_DES_RST_KR_RX, 0);
+			if (ret < 0)
+				return ret;
+		}
+
+		ret = m25_soak_sample(rx, speed, grade, 20, &s);
+		if (ret < 0)
+			return ret;
+
+		worst_blocks = max(worst_blocks, s.blocks);
+		worst_ber = max(worst_ber, s.ber);
+		worst_link_down = max(worst_link_down, s.link_down);
+		worst_corrected = max(worst_corrected, s.corrected);
+		worst_uncorrected = max(worst_uncorrected, s.uncorrected);
+
+		/*
+		 * Counted separately from the bad tally because RS-FEC turns
+		 * one question into two: whether the channel degraded at all,
+		 * and whether the code was able to hide it. A trial that
+		 * corrects codewords but passes none through uncorrected is
+		 * a degraded channel the link survived.
+		 */
+		if (s.corrected)
+			fec_active++;
+
+		is_bad = s.bad;
+		if (is_bad) {
+			bad++;
+			if (s.nolock)
+				nolock++;
+			if (!was_bad) {
+				good_to_bad++;
+				if (grade == MALIBU25_FEC_RS)
+					printf("  iter %u: good -> bad (rsfec 0x%04x corrected %u uncorrected %u)",
+					       i, s.status, s.corrected,
+					       s.uncorrected);
+				else if (grade == MALIBU25_FEC_BASE_R)
+					printf("  iter %u: good -> bad (baser1 0x%04x blocks %u ber %u, cl74 corrected %u uncorrected %u)",
+					       i, s.status, s.blocks, s.ber,
+					       s.corrected, s.uncorrected);
+				else if (speed == SPEED_1000)
+					printf("  iter %u: good -> bad (pcs1g sticky 0x%04x link down %u)",
+					       i, s.status, s.link_down);
+				else
+					printf("  iter %u: good -> bad (baser1 0x%04x blocks %u ber %u)",
+					       i, s.status, s.blocks, s.ber);
+			}
+
+			/*
+			 * A receiver that is merely slow to reacquire looks
+			 * exactly like one stuck in HI_BER if it is only ever
+			 * read once, so give it far longer than any plausible
+			 * reacquisition and look again before believing it.
+			 */
+			ret = m25_soak_sample(rx, speed, grade, 1000, &s);
+			if (ret < 0)
+				return ret;
+			is_bad = s.bad;
+			if (is_bad)
+				stuck++;
+			if (!was_bad)
+				printf(", after 1 s %s",
+				       is_bad ? "still bad" : "recovered");
+
+			/*
+			 * Restart the receive datapath, leaving the far end
+			 * transmitting throughout. This clears a receive PCS
+			 * stuck on the outage but keeps the analog receiver
+			 * adapted, so surviving it narrows the fault to the
+			 * analog domain -- either end of it -- and no further.
+			 */
+			if (is_bad) {
+				ret = m25_restart_rx(rx);
+				if (ret < 0)
+					return ret;
+				ret = m25_soak_sample(rx, speed, grade, 20, &s);
+				if (ret < 0)
+					return ret;
+				is_bad = s.bad;
+				if (is_bad)
+					survived_rx_rst++;
+				if (!was_bad)
+					printf(", %s receive datapath restart",
+					       is_bad ? "survives"
+						      : "cured by");
+			}
+
+			/*
+			 * Now make the receiver acquire the same signal from
+			 * scratch, still without disturbing the far
+			 * transmitter. This separates the two remaining
+			 * explanations: if a fresh adaptation comes up clean
+			 * then the signal was never the problem and the
+			 * receiver had simply adapted badly, whereas if the
+			 * fault survives, the far end really is transmitting a
+			 * degraded eye.
+			 */
+			if (is_bad) {
+				ret = m25_readapt_rx(rx);
+				if (ret < 0)
+					return ret;
+				ret = m25_soak_sample(rx, speed, grade, 20, &s);
+				if (ret < 0)
+					return ret;
+				is_bad = s.bad;
+				if (is_bad)
+					survived_readapt++;
+				if (!was_bad)
+					printf(", %s receiver re-adaptation",
+					       is_bad ? "survives"
+						      : "cured by");
+			}
+
+			/*
+			 * Control for the rung below: the same re-adaptation a
+			 * second time. The analog reset that follows is both a
+			 * stronger reset and a later one, and a fault that
+			 * clears on any second attempt would credit the extra
+			 * bits for what repetition did. Anything this cures is
+			 * not evidence about the analog front end.
+			 */
+			if (is_bad) {
+				ret = m25_readapt_rx(rx);
+				if (ret < 0)
+					return ret;
+				ret = m25_soak_sample(rx, speed, grade, 20, &s);
+				if (ret < 0)
+					return ret;
+				is_bad = s.bad;
+				if (is_bad)
+					survived_readapt2++;
+				if (!was_bad)
+					printf(", %s a repeat re-adaptation",
+					       is_bad ? "survives"
+						      : "cured by");
+			}
+
+			/*
+			 * Finally the analog front end ahead of the DFE, which
+			 * nothing above reaches. This is the local equivalent
+			 * of the receive-PMA reset used elsewhere in this
+			 * family to clear a receiver that has link but no
+			 * synchronisation, so it decides whether this fault is
+			 * that one.
+			 */
+			if (is_bad) {
+				ret = malibu25_restart_rx_analog(rx, &pre_2b,
+								 &pre_2e);
+				if (ret < 0)
+					return ret;
+				ret = m25_soak_sample(rx, speed, grade, 20, &s);
+				if (ret < 0)
+					return ret;
+				is_bad = s.bad;
+				if (is_bad)
+					survived_analog_rst++;
+				if (!was_bad)
+					printf(", %s analog receiver restart",
+					       is_bad ? "survives"
+						      : "cured by");
+				if (!logged_analog) {
+					logged_analog = true;
+					printf(" (pulsed from 2B 0x%04x 2E 0x%04x)",
+					       pre_2b, pre_2e);
+				}
+			}
+			/*
+			 * With RS-FEC on there is one more thing that can be
+			 * wrong, and it is not the link: the rate adaptation
+			 * FIFO behind the decoder is documented to hang and to
+			 * need both datapath resets pulsed to clear. Losing the
+			 * incoming signal is exactly the kind of event that
+			 * could hang it again, and a decoder that has stalled
+			 * looks nothing like a degraded one -- so give it that
+			 * documented kick and see which of the two it was.
+			 */
+			if (is_bad && grade == MALIBU25_FEC_RS) {
+				ret = malibu25_traffic_stop(rx);
+				if (ret < 0)
+					return ret;
+				ret = malibu25_traffic_resume(rx);
+				if (ret < 0)
+					return ret;
+				ret = m25_soak_sample(rx, speed, grade, 20, &s);
+				if (ret < 0)
+					return ret;
+				is_bad = s.bad;
+				if (is_bad)
+					survived_fifo_kick++;
+				if (!was_bad)
+					printf(", %s a datapath re-init",
+					       is_bad ? "survives"
+						      : "cured by");
+			}
+			if (!was_bad)
+				printf("\n");
+			if (is_bad && !dumped_bad && !selftest) {
+				dumped_bad = true;
+				m25_dump_serdes(tx, "bad ");
+			}
+		}
+
+		/*
+		 * Two references from a known good transmitter, so that
+		 * addresses which read differently on every pass can be told
+		 * apart from a genuine configuration difference.
+		 */
+		if (!is_bad && i < 2 && !selftest)
+			m25_dump_serdes(tx, i ? "good2" : "good1");
+
+		if (selftest) {
+			if (is_bad && local_bad)
+				agreed_bad++;
+			else if (is_bad)
+				missed_bad++;
+			if (is_bad != local_bad)
+				printf("  iter %u: self test %s but far end %s (errors %lu)\n",
+				       i, local_bad ? "failed" : "passed",
+				       is_bad ? "bad" : "good",
+				       (unsigned long)errors);
+		}
+
+		if (!is_bad && was_bad) {
+			bad_to_good++;
+			printf("  iter %u: bad -> good\n", i);
+		}
+		was_bad = is_bad;
+
+		if (ctrlc()) {
+			done = i + 1;
+			break;
+		}
+	}
+
+	if (grade == MALIBU25_FEC_RS)
+		never = "never aligned";
+	else if (speed == SPEED_1000)
+		never = "never synchronised";
+	else
+		never = "never locked";
+
+	printf("soak: mode %d, hold %u ms, graded on %s, %u iterations, %u bad, %u of those %s, %u still bad after 1 s, %u survived a receive datapath restart, %u survived a receiver re-adaptation, %u survived a repeat re-adaptation, %u survived an analog receiver restart, %u good->bad, %u bad->good\n",
+	       mode, hold_ms, malibu25_fec_name(grade), done, bad,
+	       nolock, never, stuck,
+	       survived_rx_rst, survived_readapt, survived_readapt2,
+	       survived_analog_rst, good_to_bad, bad_to_good);
+
+	if (grade == MALIBU25_FEC_RS)
+		printf("soak: %u iterations needed correction, %u survived a datapath re-init, worst trial corrected %u codewords, uncorrected %u\n",
+		       fec_active, survived_fifo_kick, worst_corrected,
+		       worst_uncorrected);
+	else if (grade == MALIBU25_FEC_BASE_R)
+		printf("soak: %u iterations needed correction, worst trial corrected %u blocks, uncorrected %u, %u errored blocks, ber count %u\n",
+		       fec_active, worst_corrected, worst_uncorrected,
+		       worst_blocks, worst_ber);
+	else if (speed == SPEED_1000)
+		printf("soak: worst trial %u link-down events\n",
+		       worst_link_down);
+	else
+		printf("soak: worst trial %u errored blocks, ber count %u\n",
+		       worst_blocks, worst_ber);
+
+	if (mode == MALIBU25_SOAK_SELFTEST)
+		printf("soak: self test failed %u times, agreed with the far end %u times, missed %u bad transmitters\n",
+		       selftest_failed, agreed_bad, missed_bad);
+
+	return 0;
+}
+
+#endif
 static int lan8044_probe(struct phy_device *phydev)
 {
 	int val;
