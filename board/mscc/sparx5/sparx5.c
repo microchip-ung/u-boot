@@ -452,7 +452,7 @@ int board_fit_config_name_match(const char *name)
 	    sparx5_fit_name_is(name, "sparx5_pcb135"))
 		return 0;
 
-	/* NOR only, so one devicetree serves every image */
+	/* One devicetree, with both NOR and eMMC, serves every image */
 	if (gd->board_type == BOARD_TYPE_EDSX &&
 	    strcmp(name, "sparx5_edsx") == 0)
 		return 0;

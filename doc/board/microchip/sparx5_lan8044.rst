@@ -19,7 +19,7 @@ Hardware
 The EDS-X base board
 ~~~~~~~~~~~~~~~~~~~~
 
-- Sparx5 VSC7558 switch, with SPI NOR flash and DDR3 (1250 MT/s).
+- Sparx5 VSC7558 switch, with SPI NOR flash, eMMC and DDR3 (1250 MT/s).
 - A copper management port: chip port 64, a VSC8221 PHY on the third MIIM
   controller (``mdio3``), SGMII to the switch. It is the port U-Boot uses when
   no front port is cabled.

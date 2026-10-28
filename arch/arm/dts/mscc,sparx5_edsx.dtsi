@@ -3,8 +3,8 @@
  * Copyright (c) 2026 Microchip Technology Inc.
  *
  * EDS-X evaluation system (EVB-VSC7558TSN, PCB8415): a VSC7558 with SPI NOR,
- * DDR3, a copper management port, and two slots for EV57U67A cards, each
- * carrying a LAN8044 and four SFP28 cages.
+ * eMMC, DDR3, a copper management port, and two slots for EV57U67A cards,
+ * each carrying a LAN8044 and four SFP28 cages.
  *
  * The DDR node is needed by every image, including one entered into DRAM
  * already trained: dram_init() reads the memory size from it before it
@@ -38,6 +38,27 @@
 		pins = "GPIO_52", "GPIO_53";
 		function = "miim3";
 	};
+};
+
+/* eMMC, wired as on the PCB135 */
+&gpio {
+	emmc_pins: emmc-pins {
+		// NB: No "GPIO_35", "GPIO_36", "GPIO_37"
+		// (N/A: CARD_nDETECT, CARD_WP, CARD_LED)
+		pins = "GPIO_34", "GPIO_38", "GPIO_39",
+			"GPIO_40", "GPIO_41", "GPIO_42",
+			"GPIO_43", "GPIO_44", "GPIO_45",
+			"GPIO_46", "GPIO_47";
+		drive-strength = <3>;
+		function = "emmc";
+	};
+};
+
+&sdhci0 {
+	status = "okay";
+	max-frequency = <52000000>;
+	bus-width = <8>;
+	mscc,clock-delay = <10>;
 };
 
 &mdio3 {
