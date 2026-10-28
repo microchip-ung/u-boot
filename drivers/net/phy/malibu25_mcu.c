@@ -858,6 +858,27 @@ int malibu25_mcu_kr_aneg_start(struct phy_device *phydev, int channel_id,
 		return -EINVAL;
 	}
 
+	/*
+	 * Clear a training failure left by an earlier negotiation first. The
+	 * firmware sets TR_FAIL when a training's max-wait timer expires and
+	 * never clears it again, not on restart either; while it is set, the
+	 * training logic ends every later training on that side as soon as it
+	 * starts. Cleared here, a training that timed out costs one attempt,
+	 * not the side for the rest of the boot.
+	 */
+	if (side == MALIBU25_KR_LINE || side == MALIBU25_KR_BOTH) {
+		ret = phy_modify_mmd(phydev, M25_MMD_LINE_KR, M25_KR_PMD_STS,
+				     M25_KR_PMD_STS_TR_FAIL, 0);
+		if (ret < 0)
+			return ret;
+	}
+	if (side == MALIBU25_KR_HOST || side == MALIBU25_KR_BOTH) {
+		ret = phy_modify_mmd(phydev, M25_MMD_HOST_KR, M25_KR_PMD_STS,
+				     M25_KR_PMD_STS_TR_FAIL, 0);
+		if (ret < 0)
+			return ret;
+	}
+
 	word = m25_mcu_kr_adv_word(adv);
 
 	param[0] = m25_mcu_kr_select(channel_id, side);
