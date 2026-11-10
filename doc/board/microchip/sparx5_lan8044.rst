@@ -100,7 +100,8 @@ What the LAN8044 gives the EDS-X
 --------------------------------
 
 - **1G, 10G and 25G** on every front port, chosen per port, and changeable at
-  run time.
+  run time. A port's host and line sides always run the same rate, as the
+  LAN8044 requires; only their format (media and FEC) can differ.
 - **FEC per side:** clause 74 (BASE-R) at 10G and 25G, and RS-FEC (clause 91)
   at 25G, chosen apart for the host and line sides.
 - **Clause-73 auto-negotiation with clause-72 link training** on the line

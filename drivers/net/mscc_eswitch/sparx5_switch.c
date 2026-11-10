@@ -2336,7 +2336,8 @@ static void sparx5_port_rate_reset(struct sparx5_private *priv, int port,
  * Every PHY is configured before any switch port is brought up, with one
  * shared link wait, so each host link comes up once against a PHY already
  * running at its new rate. The ports listed need not be a whole LAN8044
- * package: its channels may run different rates.
+ * package: its channels may run different rates, though each channel's
+ * host and line sides always run the same one.
  */
 static int sparx5_ports_set_rate(struct sparx5_private *priv, u64 ports,
 				 u32 speed)
@@ -2992,7 +2993,9 @@ static bool sparx5_line_aneg_eligible(struct sparx5_private *priv, int port)
 /*
  * How long a line negotiation is given. Against a negotiating partner it
  * completes in well under 2 s, training included; against one forced to 25G
- * it never completes, as clause 73 has no parallel detection for 25G.
+ * it never completes. The LAN8044 firmware has clause 73 parallel detection,
+ * but the driver does not depend on it: a line that has not negotiated by
+ * then is configured at the port's own rate again (sparx5_line_aneg_settle()).
  */
 #define SPX5_LINE_AN_TIMEOUT_MS		3000
 /* How long a negotiated line is given to come up before the port line */
