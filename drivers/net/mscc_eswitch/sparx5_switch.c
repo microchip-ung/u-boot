@@ -2992,10 +2992,13 @@ static bool sparx5_line_aneg_eligible(struct sparx5_private *priv, int port)
 
 /*
  * How long a line negotiation is given. Against a negotiating partner it
- * completes in well under 2 s, training included; against one forced to 25G
- * it never completes. The LAN8044 firmware has clause 73 parallel detection,
- * but the driver does not depend on it: a line that has not negotiated by
- * then is configured at the port's own rate again (sparx5_line_aneg_settle()).
+ * completes in well under 2 s, training included. Against a partner that does
+ * not negotiate, the LAN8044 firmware's clause 73 parallel detection can
+ * complete it instead, without a page from the partner and without FEC, so
+ * only against a partner running no FEC; against any other it does not
+ * complete. The driver does not depend on parallel detection: a line that has
+ * not completed by then is configured at the port's own rate again
+ * (sparx5_line_aneg_settle()).
  */
 #define SPX5_LINE_AN_TIMEOUT_MS		3000
 /* How long a negotiated line is given to come up before the port line */
@@ -3023,11 +3026,14 @@ static int sparx5_line_aneg_arm(struct sparx5_phy_port *p)
  * Settle one port's line once its negotiation completed or ran out of time.
  * A line that did not negotiate at the port's rate is put back to forced, the
  * host side left alone: a partner forced to 25G is linked that way, as it
- * cannot negotiate. Either way the line is settled for this boot.
+ * cannot negotiate. A negotiation that completed without a page from the
+ * partner (@par_det) was completed by parallel detection, and is kept but
+ * reported as such. Either way the line is settled for this boot.
  */
 static bool sparx5_line_aneg_settle(struct sparx5_private *priv, int port,
 				    const struct malibu25_kr_status *st,
-				    const char *why, ulong ms, bool quiet)
+				    const char *why, bool par_det, ulong ms,
+				    bool quiet)
 {
 	struct sparx5_phy_port *p = &priv->ports[port];
 	int ret;
@@ -3038,8 +3044,10 @@ static bool sparx5_line_aneg_settle(struct sparx5_private *priv, int port,
 	p->line_an_fallback = !!why;
 	if (!why) {
 		if (!quiet)
-			printf("Port %d: line negotiated, %s, fec %s, %lu ms\n",
-			       port, p->bandwidth == SPEED_25000 ? "25G" : "10G",
+			printf("Port %d: line %s, %s, fec %s, %lu ms\n", port,
+			       par_det ? "linked by parallel detection" :
+					 "negotiated",
+			       p->bandwidth == SPEED_25000 ? "25G" : "10G",
 			       st->rs_fec ? "rs" : st->r_fec ? "cl74" : "none",
 			       ms);
 		return true;
@@ -3182,7 +3190,7 @@ static void sparx5_line_aneg_start(struct sparx5_private *priv, u64 ports,
 		if (sparx5_line_aneg_arm(&priv->ports[port])) {
 			memset(&st, 0, sizeof(st));
 			sparx5_line_aneg_settle(priv, port, &st, "did not start",
-						0, quiet);
+						false, 0, quiet);
 			fixed++;
 			continue;
 		}
@@ -3215,6 +3223,8 @@ static void sparx5_line_aneg_start(struct sparx5_private *priv, u64 ports,
 			if (st.an_complete && st.rs_fec)
 				kick |= BIT_ULL(port);
 			if (sparx5_line_aneg_settle(priv, port, &st, why,
+						    st.an_complete &&
+						    !log[port].page,
 						    get_timer(start), quiet)) {
 				an++;
 			} else {
