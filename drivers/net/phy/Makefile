@@ -26,6 +26,7 @@ obj-$(CONFIG_PHY_MICREL_KSZ90X1) += micrel_ksz90x1.o
 obj-$(CONFIG_PHY_MICROCHIP) += microchip.o
 obj-$(CONFIG_PHY_MICROCHIP_LAN80XX) += malibu25.o malibu25_sfp.o
 obj-$(CONFIG_PHY_MICROCHIP_LAN80XX_MCU_DFU) += malibu25_mcu.o
+obj-$(CONFIG_CMD_MALIBU_PROBE) += malibu25_cmd.o
 obj-$(CONFIG_PHY_MESON_GXL) += meson-gxl.o
 obj-$(CONFIG_PHY_MOTORCOMM) += motorcomm.o
 obj-$(CONFIG_PHY_NATSEMI) += natsemi.o

@@ -106,7 +106,7 @@
 #define M25_MCU_CMD_RESET_KR_LOG	0x17
 
 /*
- * Strap/reset registers, a second copy of malibu_probe.c's
+ * Strap/reset registers, a second copy of malibu25_cmd.c's
  * LAN8044_STRAP_OVERRIDE_REG and friends under this driver's own naming --
  * deliberately not shared. malibu_mcu/malibu_mcu_start stay raw,
  * dependency-free diagnostics; this is the real driver path, and the two
