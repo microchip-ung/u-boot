@@ -2157,6 +2157,7 @@ config SOC_SPARX5
 	select ARMV8_MULTIENTRY
 	select ARMV8_SPIN_TABLE
 	select ARCH_MISC_INIT
+	select ENABLE_ARM_SOC_BOOT0_HOOK
 	select GICV3
 	select DM
 	select DM_GPIO
@@ -2337,6 +2338,8 @@ source "arch/arm/mach-s5pc1xx/Kconfig"
 source "arch/arm/mach-snapdragon/Kconfig"
 
 source "arch/arm/mach-socfpga/Kconfig"
+
+source "arch/arm/mach-sparx5/Kconfig"
 
 source "arch/arm/mach-sti/Kconfig"
 
