@@ -76,6 +76,12 @@ static unsigned long clk_calc_params(unsigned long rate,
 	memset(conf, 0, sizeof(*conf));
 
 	conf->div = DIV_ROUND_CLOSEST_ULL(BASE_CLOCK, rate);
+	/*
+	 * An exact divisor needs no rotation, and is the common case for the
+	 * core clock. Without this the frequency is left at zero, the caller
+	 * sees a mismatch and nothing is written.
+	 */
+	conf->freq = BASE_CLOCK / conf->div;
 
 	if (BASE_CLOCK % rate) {
 		struct pll_conf best;

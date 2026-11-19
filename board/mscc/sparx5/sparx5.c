@@ -31,6 +31,7 @@ enum {
 	BOARD_TYPE_PCB134 = 134,
 	BOARD_TYPE_PCB135,
 	BOARD_TYPE_PCB135_REV3,
+	BOARD_TYPE_EDSX,
 };
 
 #if defined(CONFIG_DESIGNWARE_SPI)
@@ -325,6 +326,7 @@ void external_cs_manage(struct udevice *dev, bool nen)
 }
 #endif
 
+#if defined(CONFIG_DTB_RESELECT)
 static int _probe_gpio(uintptr_t gpio_cfg, uintptr_t gpio_in, u32 mask)
 {
 	u32 val;
@@ -389,8 +391,16 @@ static void do_board_detect(void)
 {
 	int phyid;
 
-	/* GPIO20 has extern pull-down, so will still be high */
-	if (probe_gpio(20)) {
+	/*
+	 * GPIO6 is held high on both reference boards and left undriven on the
+	 * EDS-X, where the pull-down brings it low. Probed first, as the
+	 * EDS-X's GPIO20 reads like a pcb135's.
+	 *
+	 * GPIO20 has extern pull-down, so will still be high.
+	 */
+	if (!probe_gpio(6)) {
+		gd->board_type = BOARD_TYPE_EDSX;
+	} else if (probe_gpio(20)) {
 		gd->board_type = BOARD_TYPE_PCB134;
 	} else {
 		gd->board_type = BOARD_TYPE_PCB135;
@@ -413,29 +423,41 @@ static void do_board_detect(void)
 		}
 	}
 }
+#endif
 
 #if defined(CONFIG_MULTI_DTB_FIT)
+/*
+ * The reference boards' devicetrees come in an _emmc and a _nand variant, and
+ * an image carries one of them for each board. Match the board part of the
+ * name and let the image's own OF_LIST settle the variant: the RAM image has
+ * no SDHCI driver yet carries the _emmc devicetrees, so deriving the suffix
+ * from CONFIG_MMC_SDHCI matched nothing there and fell back to the first.
+ */
+static bool sparx5_fit_name_is(const char *name, const char *board)
+{
+	size_t len = strlen(board);
+
+	return !strncmp(name, board, len) &&
+	       (!strcmp(name + len, "_emmc") || !strcmp(name + len, "_nand"));
+}
+
 int board_fit_config_name_match(const char *name)
 {
-#if defined(CONFIG_MMC_SDHCI)
-#define PCB_SUFFIX "_emmc"
-#else
-#define PCB_SUFFIX "_nand"
-#endif
 	if (gd->board_type == BOARD_TYPE_PCB134 &&
-	    strcmp(name, "sparx5_pcb134" PCB_SUFFIX) == 0)
+	    sparx5_fit_name_is(name, "sparx5_pcb134"))
 		return 0;
 
-	if (gd->board_type == BOARD_TYPE_PCB135 &&
-	    strcmp(name, "sparx5_pcb135" PCB_SUFFIX) == 0)
+	if ((gd->board_type == BOARD_TYPE_PCB135 ||
+	     gd->board_type == BOARD_TYPE_PCB135_REV3) &&
+	    sparx5_fit_name_is(name, "sparx5_pcb135"))
 		return 0;
 
-	if (gd->board_type == BOARD_TYPE_PCB135_REV3 &&
-	    strcmp(name, "sparx5_pcb135" PCB_SUFFIX) == 0)
+	/* One devicetree, with both NOR and eMMC, serves every image */
+	if (gd->board_type == BOARD_TYPE_EDSX &&
+	    strcmp(name, "sparx5_edsx") == 0)
 		return 0;
 
 	return -1;
-#undef PCB_SUFFIX
 }
 #endif
 
@@ -459,6 +481,9 @@ int board_init(void)
 	writel((u16)~BIT(0), GCB_SPI_MASTER_SS0_MASK(SPARX5_GCB_BASE));
 
 	switch (gd->board_type) {
+	case BOARD_TYPE_EDSX:
+		/* Nothing board-specific needed to reach a console yet. */
+		break;
 	case BOARD_TYPE_PCB135:
 		// Take pcb135 out of reset
 		writel(0x93000, MSCC_DEVCPU_GCB_GPIO_OE);
@@ -508,6 +533,13 @@ int board_late_init(void)
 		break;
 	case BOARD_TYPE_PCB135_REV3:
 		env_set("pcb", "pcb135_rev3" PCB_SUFFIX);
+		break;
+	case BOARD_TYPE_EDSX:
+		/*
+		 * The board's PCB number, and the FIT configuration name the
+		 * Linux images carry for it, which ramboot selects with ${pcb}.
+		 */
+		env_set("pcb", "pcb8415");
 		break;
 	default:
 		env_set("pcb", "unknown");

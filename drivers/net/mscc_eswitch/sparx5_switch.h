@@ -47,6 +47,66 @@ struct sparx5_phy_port {
 	u32 mac_type;
 	u32 serdes_type;
 	u32 serdes_index;
+	u32 bandwidth;		/* Mbit/s, the port's current rate */
+	u32 host_fec;		/* SPX5_FEC_*, the port's current host FEC */
+	/* LAN8044 line side, -1 for the module's or the rate's; see sparx5_port_phy_setup() */
+	int line_media;
+	int line_fec;
+	/*
+	 * The devicetree's values: microchip,bandwidth, the host FEC it gives
+	 * (microchip,host-fec or the default for that rate), and the PHY
+	 * node's line media and FEC. They apply while the port runs at the
+	 * devicetree's rate; sparx5_rate at another rate uses that rate's
+	 * defaults instead.
+	 */
+	u32 dt_bandwidth;
+	u32 dt_host_fec;
+	int dt_line_media;
+	int dt_line_fec;
+	/*
+	 * The module's rate has been checked against the port's, or the
+	 * rate set by hand: see sparx5_ports_sfp_rate()
+	 */
+	bool sfp_rate_done;
+	bool phy_configured;
+	/*
+	 * The line preset the PHY was configured with, and whether it is the
+	 * devicetree's rather than the module's or the rate's default
+	 */
+	int phy_line_media;
+	bool phy_line_media_dt;
+	/* An SFI port's SerDes and device, configured once per boot */
+	bool sfi_configured;
+	/* phy_config() has run on the port's PHY, once per boot */
+	bool phy_started;
+	/*
+	 * Clause-73 negotiation of the host link to a LAN8044, from
+	 * microchip,host-aneg (default on); dt_host_aneg is the devicetree's
+	 * value, host_aneg the one in force. host_an_done is set once the
+	 * link has been negotiated or has fallen back for this boot, and
+	 * host_an_fallback when it fell back.
+	 */
+	bool host_aneg;
+	bool dt_host_aneg;
+	bool host_an_done;
+	bool host_an_fallback;
+	/*
+	 * Clause-72 training with the negotiation, respond-only (sparx5_aneg
+	 * train), and whether the link in force was trained
+	 */
+	bool host_train;
+	bool host_trained;
+	/*
+	 * Clause-73 negotiation of the LAN8044's line side, towards the cage,
+	 * from microchip,line-aneg (default on), for a port with a DAC in its
+	 * cage: line_dac is that, read once with the rest of the PHY setup.
+	 * line_an_done and line_an_fallback as for the host link.
+	 */
+	bool line_aneg;
+	bool dt_line_aneg;
+	bool line_dac;
+	bool line_an_done;
+	bool line_an_fallback;
 
 	/* This is the serdes that correspond to the port */
 	struct sparx5_serdes_phy *serdes_phy;

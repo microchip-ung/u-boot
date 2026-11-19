@@ -223,6 +223,31 @@ endif # PHY_MICREL
 config PHY_MICROCHIP
 	bool "Microchip Ethernet PHYs support"
 
+config PHY_MICROCHIP_LAN80XX
+	bool "Microchip LAN80XX (Malibu-25/LAN8044) 1G/10G/25G PHY support"
+	depends on PHY_MICROCHIP
+	select PHYLIB_10G
+	help
+	  Support for the Microchip LAN8044 (Malibu-25) quad-port
+	  1G/10G/25G PHY at a forced speed: chip identification, PCS/SerDes/
+	  FEC configuration and link status, all plain register access.
+	  Auto-negotiation and KR training run on the chip's on-die MCU
+	  instead, which this does not start -- see
+	  PHY_MICROCHIP_LAN80XX_MCU_DFU.
+
+config PHY_MICROCHIP_LAN80XX_MCU_DFU
+	bool "Microchip LAN80XX (Malibu-25/LAN8044) MCU mailbox transport"
+	depends on PHY_MICROCHIP_LAN80XX
+	select SHA256
+	help
+	  Adds the mailbox protocol used to talk to the LAN8044's on-die
+	  MCU, needed for clause-73 negotiation and clause-72 training. On
+	  this silicon the MCU's boot ROM firmware is unusable, so its
+	  application firmware, compiled in behind this symbol, is downloaded
+	  over the same mailbox on every boot; nothing persists on-chip.
+	  SHA256 verifies the image was not corrupted in transit into the
+	  build.
+
 config PHY_MOTORCOMM
 	tristate "Motorcomm PHYs"
 	help

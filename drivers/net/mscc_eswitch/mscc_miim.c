@@ -16,8 +16,10 @@
 #define		MIIM_STAT_BUSY			BIT(3)
 #define MIIM_CMD			0x8
 #define		MIIM_CMD_SCAN		BIT(0)
+#define		MIIM_CMD_OPR_ADDR	0
 #define		MIIM_CMD_OPR_WRITE	BIT(1)
 #define		MIIM_CMD_OPR_READ	BIT(2)
+#define		MIIM_CMD_OPR_READ_C45	(BIT(1) | BIT(2))
 #define		MIIM_CMD_SINGLE_SCAN	BIT(3)
 #define		MIIM_CMD_WRDATA(x)	((x) << 4)
 #define		MIIM_CMD_REGAD(x)	((x) << 20)
@@ -25,6 +27,10 @@
 #define		MIIM_CMD_VLD		BIT(31)
 #define MIIM_DATA			0xC
 #define		MIIM_DATA_ERROR		(0x2 << 16)
+#define MIIM_CFG			0x10
+#define		MIIM_CFG_SOF_MASK	GENMASK(10, 9)
+#define		MIIM_CFG_SOF_C22	BIT(9)
+#define		MIIM_CFG_SOF_C45	0
 
 static int mscc_miim_wait_ready(struct mscc_miim_dev *miim)
 {
@@ -32,9 +38,31 @@ static int mscc_miim_wait_ready(struct mscc_miim_dev *miim)
 				 false, 250, false);
 }
 
+static void mscc_miim_set_sof(struct mscc_miim_dev *miim, u32 sof)
+{
+	u32 val = readl(miim->regs + MIIM_CFG);
+
+	val = (val & ~MIIM_CFG_SOF_MASK) | sof;
+	writel(val, miim->regs + MIIM_CFG);
+}
+
+/* Clause-45 access is a two-phase transaction: first write the target MMD
+ * and register address, then perform the actual read/write.
+ */
+static void mscc_miim_c45_set_addr(struct mscc_miim_dev *miim, int addr,
+				   int devad, int reg)
+{
+	mscc_miim_set_sof(miim, MIIM_CFG_SOF_C45);
+
+	writel(MIIM_CMD_VLD | MIIM_CMD_PHYAD(addr) |
+	       MIIM_CMD_REGAD(devad) | MIIM_CMD_WRDATA(reg) |
+	       MIIM_CMD_OPR_ADDR, miim->regs + MIIM_CMD);
+}
+
 int mscc_miim_read(struct mii_dev *bus, int addr, int devad, int reg)
 {
 	struct mscc_miim_dev *miim = (struct mscc_miim_dev *)bus->priv;
+	bool is_c45 = devad != MDIO_DEVAD_NONE;
 	u32 val;
 	int ret;
 
@@ -42,8 +70,14 @@ int mscc_miim_read(struct mii_dev *bus, int addr, int devad, int reg)
 	if (ret)
 		goto out;
 
+	if (is_c45)
+		mscc_miim_c45_set_addr(miim, addr, devad, reg);
+	else
+		mscc_miim_set_sof(miim, MIIM_CFG_SOF_C22);
+
 	writel(MIIM_CMD_VLD | MIIM_CMD_PHYAD(addr) |
-	       MIIM_CMD_REGAD(reg) | MIIM_CMD_OPR_READ,
+	       MIIM_CMD_REGAD(is_c45 ? devad : reg) |
+	       (is_c45 ? MIIM_CMD_OPR_READ_C45 : MIIM_CMD_OPR_READ),
 	       miim->regs + MIIM_CMD);
 
 	ret = mscc_miim_wait_ready(miim);
@@ -65,14 +99,20 @@ int mscc_miim_write(struct mii_dev *bus, int addr, int devad, int reg,
 		    u16 val)
 {
 	struct mscc_miim_dev *miim = (struct mscc_miim_dev *)bus->priv;
+	bool is_c45 = devad != MDIO_DEVAD_NONE;
 	int ret;
 
 	ret = mscc_miim_wait_ready(miim);
 	if (ret < 0)
 		goto out;
 
+	if (is_c45)
+		mscc_miim_c45_set_addr(miim, addr, devad, reg);
+	else
+		mscc_miim_set_sof(miim, MIIM_CFG_SOF_C22);
+
 	writel(MIIM_CMD_VLD | MIIM_CMD_PHYAD(addr) |
-	       MIIM_CMD_REGAD(reg) | MIIM_CMD_WRDATA(val) |
+	       MIIM_CMD_REGAD(is_c45 ? devad : reg) | MIIM_CMD_WRDATA(val) |
 	       MIIM_CMD_OPR_WRITE, miim->regs + MIIM_CMD);
  out:
 	return ret;

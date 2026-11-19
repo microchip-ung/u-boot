@@ -320,6 +320,46 @@
 			      <6 0x104e4000 0x4000>,   // DEV2G5_62
 			      <6 0x104f4000 0x4000>,   // DEV2G5_63
 			      <6 0x10124000 0x4000>,   // DEV2G5_64
+			      <6 0x10074000 0x4000>,   // DEV10G_0
+			      <6 0x1042c000 0x4000>,   // DEV10G_1
+			      <6 0x10080000 0x4000>,   // DEV10G_2
+			      <6 0x1008c000 0x4000>,   // DEV10G_3
+			      <6 0x10458000 0x4000>,   // DEV10G_4
+			      <6 0x10464000 0x4000>,   // DEV10G_5
+			      <6 0x10470000 0x4000>,   // DEV10G_6
+			      <6 0x1047c000 0x4000>,   // DEV10G_7
+			      <6 0x10488000 0x4000>,   // DEV10G_8
+			      <6 0x10494000 0x4000>,   // DEV10G_9
+			      <6 0x104a0000 0x4000>,   // DEV10G_10
+			      <6 0x104ac000 0x4000>,   // DEV10G_11
+			      <6 0x104b8000 0x4000>,   // DEV25G_0
+			      <6 0x100f8000 0x4000>,   // DEV25G_1
+			      <6 0x104c8000 0x4000>,   // DEV25G_2
+			      <6 0x10108000 0x4000>,   // DEV25G_3
+			      <6 0x10118000 0x4000>,   // DEV25G_4
+			      <6 0x104d8000 0x4000>,   // DEV25G_5
+			      <6 0x104e8000 0x4000>,   // DEV25G_6
+			      <6 0x104f8000 0x4000>,   // DEV25G_7
+			      <6 0x10078000 0x4000>,   // PCS10G_BR_0
+			      <6 0x10430000 0x4000>,   // PCS10G_BR_1
+			      <6 0x10084000 0x4000>,   // PCS10G_BR_2
+			      <6 0x10090000 0x4000>,   // PCS10G_BR_3
+			      <6 0x1045c000 0x4000>,   // PCS10G_BR_4
+			      <6 0x10468000 0x4000>,   // PCS10G_BR_5
+			      <6 0x10474000 0x4000>,   // PCS10G_BR_6
+			      <6 0x10480000 0x4000>,   // PCS10G_BR_7
+			      <6 0x1048c000 0x4000>,   // PCS10G_BR_8
+			      <6 0x10498000 0x4000>,   // PCS10G_BR_9
+			      <6 0x104a4000 0x4000>,   // PCS10G_BR_10
+			      <6 0x104b0000 0x4000>,   // PCS10G_BR_11
+			      <6 0x104bc000 0x4000>,   // PCS25G_BR_0
+			      <6 0x100fc000 0x4000>,   // PCS25G_BR_1
+			      <6 0x104cc000 0x4000>,   // PCS25G_BR_2
+			      <6 0x1010c000 0x4000>,   // PCS25G_BR_3
+			      <6 0x1011c000 0x4000>,   // PCS25G_BR_4
+			      <6 0x104dc000 0x4000>,   // PCS25G_BR_5
+			      <6 0x104ec000 0x4000>,   // PCS25G_BR_6
+			      <6 0x104fc000 0x4000>,   // PCS25G_BR_7
 			      <6 0x10808000 0x5d0000>; // SERDES
 			reg-names =
 			      "ana_ac", "ana_cl", "ana_l2", "ana_l3",
@@ -340,8 +380,23 @@
 			      "port49", "port50", "port51", "port52", "port53",
 			      "port54", "port55", "port56", "port57", "port58",
 			      "port59", "port60", "port61", "port62", "port63",
-			      "port64";
-			clocks = <&sys_clk>;
+			      "port64",
+			      "dev10g0", "dev10g1", "dev10g2", "dev10g3", "dev10g4", "dev10g5",
+			      "dev10g6", "dev10g7", "dev10g8", "dev10g9", "dev10g10",
+			      "dev10g11", "dev25g0", "dev25g1", "dev25g2", "dev25g3", "dev25g4",
+			      "dev25g5", "dev25g6", "dev25g7", "pcs10g_br0", "pcs10g_br1",
+			      "pcs10g_br2", "pcs10g_br3", "pcs10g_br4", "pcs10g_br5",
+			      "pcs10g_br6", "pcs10g_br7", "pcs10g_br8", "pcs10g_br9",
+			      "pcs10g_br10", "pcs10g_br11", "pcs25g_br0", "pcs25g_br1",
+			      "pcs25g_br2", "pcs25g_br3", "pcs25g_br4", "pcs25g_br5",
+			      "pcs25g_br6", "pcs25g_br7";
+			/*
+			 * The SerDes code reads the first entry as the core
+			 * rate; the second lets the driver set the core clock
+			 * for the part it finds.
+			 */
+			clocks = <&sys_clk>, <&clks CLK_ID_CORE>;
+			clock-names = "sys", "core";
 			ethernet-ports {
 				#address-cells = <1>;
 				#size-cells = <0>;

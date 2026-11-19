@@ -47,10 +47,21 @@ config MSCC_FELIX_SWITCH
 
 config MSCC_SPARX5_SWITCH
 	bool "Sparx5 switch driver"
-	depends on DM_ETH && TARGET_SPARX5
+	depends on DM_ETH && SOC_SPARX5
 	select PHYLIB
 	help
 	  This driver supports the Sparx5 network switch device.
+
+config CMD_SPARX5_DEBUG
+	bool "Sparx5 high-speed port diagnostic commands"
+	depends on MSCC_SPARX5_SWITCH && CMDLINE
+	help
+	  Add the sparx5_pcs, sparx5_fec, sparx5_rate, sparx5_aneg,
+	  sparx5_txtest and sparx5_cnt commands, for bringing up and
+	  characterising the BaseR ports and the host links to their PHYs:
+	  PCS state, the host-side FEC, a port's rate and negotiation at run
+	  time, sized test bursts with the fault state around them, and the
+	  per-port frame counters.
 
 config MSCC_LAN966X_SWITCH
 	bool "LAN966x switch driver"
