@@ -20,6 +20,7 @@
 #include <net.h>
 #include <wait_bit.h>
 #include <command.h>
+#include <asm/arch/sparx5.h>
 
 #include "sparx5_switch.h"
 
@@ -1459,6 +1460,10 @@ static int sparx5_mac_table_getnext(struct sparx5_private *priv,
 	return ret;
 }
 
+__weak void sparx5_board_switch_init(void)
+{
+}
+
 static int sparx5_initialize(struct sparx5_private *priv)
 {
 	int ret, i;
@@ -1468,7 +1473,7 @@ static int sparx5_initialize(struct sparx5_private *priv)
 	if (ret)
 		return ret;
 
-	board_init();
+	sparx5_board_switch_init();
 	sparx5_switch_config(priv);
 
 	for (i = 0; i < priv->data->num_ports; i++)

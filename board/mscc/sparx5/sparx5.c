@@ -13,6 +13,7 @@
 #include <asm/global_data.h>
 #include <asm/io.h>
 #include <linux/delay.h>
+#include <asm/arch/sparx5.h>
 
 #include <sparx5_regs.h>
 
@@ -172,15 +173,17 @@ int embedded_dtb_select(void)
 }
 #endif
 
-int board_init(void)
+/*
+ * The reference boards' PHY resets and serial GPIO setup. Run from board_init
+ * and again when the switch starts, before its ports are configured.
+ */
+void sparx5_board_switch_init(void)
 {
 	int i;
 
-	debug("Board init\n");
-
 	switch (gd->board_type) {
 	case BOARD_TYPE_EDSX:
-		/* Nothing board-specific needed to reach a console yet. */
+		/* Its LAN8044 PHYs and SFP cages need nothing here */
 		break;
 	case BOARD_TYPE_PCB135:
 		// Take pcb135 out of reset
@@ -209,6 +212,13 @@ int board_init(void)
 
 		break;
 	}
+}
+
+int board_init(void)
+{
+	debug("Board init\n");
+
+	sparx5_board_switch_init();
 
 	return 0;
 }
