@@ -1,0 +1,68 @@
+// SPDX-License-Identifier: (GPL-2.0+ OR MIT)
+/*
+ * Copyright (c) 2026 Microchip Technology Inc.
+ *
+ * A minimal board built on the Sparx5 SoC alone, as a template for a board of
+ * one's own (doc/board/microchip/sparx5_boards.rst). It describes what a
+ * board must and what it typically adds, taken from the EDS-X evaluation
+ * system, so its image runs there:
+ *
+ * - the DDR controller's configuration, which dram_init() reads on every
+ *   boot, including an image entered into DRAM already trained;
+ * - the console UART and the SPI NOR holding U-Boot and its environment;
+ * - the switch with one port, the NPI port (chip port 64), 1G SGMII to a
+ *   VSC8221 copper PHY at address 28 on mdio3 (the EDS-X's management port).
+ */
+
+/dts-v1/;
+#include "mscc,sparx5.dtsi"
+#include "mscc,sparx5_pcb8415_ddr3.dtsi"
+#include <dt-bindings/mscc/sparx5_data.h>
+
+/ {
+	model = "Microchip Sparx5 example board";
+	compatible = "microchip,sparx5-example", "microchip,sparx5";
+};
+
+&uart0 {
+	status = "okay";
+};
+
+&spi0 {
+	status = "okay";
+	spi-flash@0 {
+		compatible = "jedec,spi-nor";
+		spi-max-frequency = <8000000>;
+		reg = <0>;			/* CS0 */
+	};
+};
+
+/* The PHY's MIIM bus, mdio3, needs its pins muxed away from GPIO */
+&gpio {
+	miim3_pins: miim3-pins {
+		pins = "GPIO_52", "GPIO_53";
+		function = "miim3";
+	};
+};
+
+&mdio3 {
+	status = "okay";
+	pinctrl-0 = <&miim3_pins>;
+	pinctrl-names = "default";
+
+	phy0: ethernet-phy@28 {
+		reg = <28>;
+	};
+};
+
+&switch {
+	status = "okay";
+	ethernet-ports {
+		/* The NPI port, chip port 64: 1G SGMII on 6G SerDes 0 */
+		port64: port@64 {
+			reg = <64>;
+			phy-handle = <&phy0>;
+			phys = <IF_SGMII FA_SERDES_TYPE_6G 0>;
+		};
+	};
+};
