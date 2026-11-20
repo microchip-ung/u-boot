@@ -170,13 +170,9 @@ Field              Meaning
                    copper SFP
 =================  ===============================================================
 
-``switch`` (or ``switch ports``) shows the same line again at any time, under
-each port's label and with its link read at that moment, and adds a line where
-the LAN8044 reports what the first does not show: its host link down, a high
-bit error rate on the line, or another rate than the port's. ``switch -d``
-adds that line for every port, with the details of the port's physical
-connection as its PHY reports them. ``switch map`` shows how each port is
-wired: its switch device, SerDes, PHY and MIIM bus.
+``switch`` shows the same line again at any time, with its link read at that
+moment, and ``switch map`` shows how each port is wired: see
+:ref:`sparx5-switch-command`.
 
 How a port's settings are chosen
 --------------------------------

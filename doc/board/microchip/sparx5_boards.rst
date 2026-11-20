@@ -163,3 +163,130 @@ the environment in flash::
 
 ``mscc_sparx5_pcb13x_ram_defconfig`` is the reference boards' version of that
 image.
+
+.. _sparx5-switch-command:
+
+The switch command
+------------------
+
+``switch`` shows the switch's ports, for bringing a board up and checking it
+afterwards. It needs no options in the defconfig: it is built with the switch
+driver.
+
+::
+
+    switch [ports] [-d] [<ports>]     each port's state (the default)
+    switch map [<ports>]              how each port is wired
+
+``<ports>`` is a chip port, a range or a list, as in ``59``, ``56-59`` or
+``56,58,60-63``; without it every port in the devicetree is shown. Options
+start with ``-`` and may come before or after the port list.
+
+Port labels
+~~~~~~~~~~~
+
+Each port is named by its devicetree node's ``label`` property, typically the
+name on the front panel::
+
+    port59: port@59 {
+            reg = <59>;
+            label = "S1-SFP0";
+            ...
+    };
+
+A port without a ``label`` has none in the ``switch`` output, and is shown as
+``Port N`` in the port lines the network start prints. The label names the
+port and nothing else: the driver does not look at it otherwise.
+
+switch ports
+~~~~~~~~~~~~
+
+One line per port, the same line the network start prints for it, under its
+label and chip port::
+
+    => switch 59,60,64
+    Label    Port  Link  Rate Intf   FEC         Host        Line        Media       PHY
+    S1-SFP0    59  Up    25G SFI    rs/cl74     host:fixed  line:an     25g-dac2m   LAN8044 @24
+    S2-SFP3    60  Down  25G SFI    rs/-        host:fixed              25g-dac1m   LAN8044 @31
+                    PHY: host link down
+    NPI        64  Up     1G SGMII                                                  Vitesse VSC8221 @28
+
+=============  ================================================================
+Column         Meaning
+=============  ================================================================
+``Label``      the port's ``label`` property
+``Port``       the chip port
+``Link``       the link as it is when the command runs: a LAN8044's line side
+               as the PHY reports it, another PHY's link bit, and for a port
+               without a PHY what the switch end reads
+``Rate``       the rate the port runs
+``Intf``       its interface to the PHY: ``SGMII``, ``SFI`` (BaseR) and so on
+``FEC``        for a LAN8044, the FEC each side runs, line then host, as read
+               back from the PHY: ``rs`` RS-FEC, ``cl74`` clause 74, ``-``
+               none
+``Host``       for a LAN8044, how its host link came up: ``host:fixed``
+               forced, ``host:an`` negotiated, ``host:an+tr`` negotiated and
+               trained, ``host:fixed!`` forced after a negotiation that did
+               not complete
+``Line``       the same for its line side, where the cage holds a DAC; blank
+               where the line cannot negotiate
+``Media``      for a LAN8044, the line equaliser preset; a ``*`` marks one set
+               in the devicetree rather than taken from the module
+``PHY``        the PHY and its address on its MIIM bus; ``, 1000BASE-T``
+               follows for a copper SFP
+=============  ================================================================
+
+Before the first network start the ports are not configured yet, and each
+line reads ``not started``.
+
+For a LAN8044 port, a second line, ``PHY: ...``, follows when the PHY reports
+something the first line does not show:
+
+- ``host link down``: the PHY does not see the switch on the host link;
+- ``line high BER``: the line is locked, but at a high bit error rate;
+- ``PHY runs <rate>``: the PHY runs another rate than the port;
+- ``PCS not enabled`` or ``state not readable``.
+
+A port whose PHY reports nothing out of the ordinary gets no second line.
+
+**-d** (detailed) gives every port the second line, whatever its state, with
+the details of its physical connection as its PHY reports them::
+
+    => switch -d 59,64
+    Label    Port  Link  Rate Intf   FEC         Host        Line        Media       PHY
+    S1-SFP0    59  Up    25G SFI    rs/cl74     host:fixed  line:an     25g-dac2m   LAN8044 @24
+                    PHY: 25G aneg 25G, line up, host up, fec rs/cl74
+    NPI        64  Up     1G SGMII                                                  Vitesse VSC8221 @28
+                    PHY: link up, autoneg complete
+
+For a LAN8044, that is the rate its PCS runs, whether its line negotiates and
+what it resolved to (``forced``, ``aneg <rate>``, or ``aneg ..`` while
+unresolved), each side's link (``up/HIBER`` for a line locked at a high bit
+error rate) and each side's FEC. For a clause-22 PHY it is the link and
+negotiation state in its status register; a port without a PHY reads
+``PHY: none``.
+
+switch map
+~~~~~~~~~~
+
+How each port is wired, from the devicetree, valid straight after boot::
+
+    => switch map 59,64
+    Label    Port  Device    SerDes   Intf    Max  PHY                        Negotiation
+    S1-SFP0    59  DEV25G_3  25G #28  SFI     25G  miim-bus1 @24 LAN8044      host:off line:on
+    NPI        64  DEV2G5_64 6G #0    SGMII    1G  miim-bus2 @28 Vitesse VSC8221
+    CPU port 65
+
+=================  ============================================================
+Column             Meaning
+=================  ============================================================
+``Device``         the switch device the port runs on: ``DEV10G_N`` or
+                   ``DEV25G_N`` for a BaseR port, ``DEV2G5_N`` for any other
+``SerDes``         the SerDes type and number from the port's ``phys``
+``Intf``           its interface to the PHY
+``Max``            the highest rate, ``microchip,bandwidth``
+``PHY``            the MIIM bus and address of the port's PHY, as ``mdio``
+                   takes them, and the PHY
+``Negotiation``    for a LAN8044, whether its host and line links are to
+                   negotiate (``microchip,host-aneg``, ``microchip,line-aneg``)
+=================  ============================================================
