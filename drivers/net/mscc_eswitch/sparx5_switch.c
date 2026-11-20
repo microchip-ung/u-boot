@@ -33,6 +33,12 @@
 
 static struct sparx5_private *dev_priv;
 
+/* The probed switch, for the switch command */
+struct sparx5_private *sparx5_switch_priv(void)
+{
+	return dev_priv;
+}
+
 #define MAC_VID			1 /* Also = FID 1 */
 #define ETH_ALEN		6
 
@@ -1413,53 +1419,6 @@ static int sparx5_mac_table_add(struct sparx5_private *priv,
 	return sparx5_vlant_wait_for_completion(priv);
 }
 
-static int sparx5_mac_table_getnext(struct sparx5_private *priv,
-				     unsigned char *mac,
-				     int *addr,
-				     u32 *pvid,
-				     u32 *cfg0p,
-				     u32 *cfg1p,
-				     u32 *cfg2p)
-{
-	int ret;
-
-	mac_table_write_entry(priv, mac, *pvid);
-
-	spx5_wr(LRN_SCAN_NEXT_CFG_SCAN_NEXT_UNTIL_FOUND_ENA_SET(1) |
-		LRN_SCAN_NEXT_CFG_SCAN_NEXT_IGNORE_LOCKED_ENA_SET(1),
-		priv, LRN_SCAN_NEXT_CFG);
-
-	spx5_wr(LRN_COMMON_ACCESS_CTRL_CPU_ACCESS_CMD_SET(6) |
-		LRN_COMMON_ACCESS_CTRL_MAC_TABLE_ACCESS_SHOT_SET(1),
-		priv, LRN_COMMON_ACCESS_CTRL);
-
-	ret = sparx5_vlant_wait_for_completion(priv);
-
-	if (ret == 0) {
-		u32 cfg0, cfg1, cfg2;
-		cfg2 = spx5_rd(priv, LRN_MAC_ACCESS_CFG_2);
-		if (cfg2 & LRN_MAC_ACCESS_CFG_2_MAC_ENTRY_VLD) {
-			cfg0 = spx5_rd(priv, LRN_MAC_ACCESS_CFG_0);
-			cfg1 = spx5_rd(priv, LRN_MAC_ACCESS_CFG_1);
-			mac[0] = ((cfg0 >> 8)  & 0xff);
-			mac[1] = ((cfg0 >> 0)  & 0xff);
-			mac[2] = ((cfg1 >> 24) & 0xff);
-			mac[3] = ((cfg1 >> 16) & 0xff);
-			mac[4] = ((cfg1 >> 8)  & 0xff);
-			mac[5] = ((cfg1 >> 0)  & 0xff);
-			*addr = LRN_MAC_ACCESS_CFG_2_MAC_ENTRY_ADDR & cfg2;
-			*pvid = cfg0 >> 16;
-			*cfg0p = cfg0;
-			*cfg1p = cfg1;
-			*cfg2p = cfg2;
-		} else {
-			ret = 1;
-		}
-	}
-
-	return ret;
-}
-
 __weak void sparx5_board_switch_init(void)
 {
 }
@@ -1531,7 +1490,7 @@ static u32 sparx5_baser_tx_monitor(struct sparx5_private *priv, int port,
  * pick one itself -- and one that picks the gigabit PCS for every port, as this
  * driver used to, misreports every high-speed port.
  */
-static bool sparx5_port_has_link(struct sparx5_private *priv, int port, u32 *raw)
+bool sparx5_port_has_link(struct sparx5_private *priv, int port, u32 *raw)
 {
 	u32 mask, val;
 
@@ -1594,7 +1553,6 @@ static bool sparx5_port_has_link(struct sparx5_private *priv, int port, u32 *raw
  */
 #define SPX5_HOST_RELOCK_SETTLE_MS	500
 
-static bool sparx5_port_phy_is_lan8044(struct sparx5_private *priv, int port);
 static void __iomem *sparx5_port_kr(struct sparx5_private *priv, int port);
 static u64 sparx5_host_aneg_prepare(struct sparx5_private *priv, u64 within);
 static void sparx5_host_aneg_start(struct sparx5_private *priv, u64 ports);
@@ -1767,7 +1725,7 @@ static void sparx5_port_host_relock(struct sparx5_private *priv, int port)
 	       ", still not locked" : "");
 }
 
-static const char *sparx5_port_if_name(u32 mac_type)
+const char *sparx5_port_if_name(u32 mac_type)
 {
 	switch (mac_type) {
 	case IF_SGMII:		return "SGMII";
@@ -1780,23 +1738,43 @@ static const char *sparx5_port_if_name(u32 mac_type)
 }
 
 /*
- * One line per port at network start: link first, so it stands out, then the
+ * One line per port, at network start and in "switch ports": link first, so it
+ * stands out -- as the network start found it, or with @live as it is now --
+ * then the
  * rate the port runs, its interface, and for a LAN8044 channel the FEC each
  * side runs, as read back from the PHY, not as asked for, how each side's
  * link came up, and the line preset. Then the PHY and its MIIM address, and
  * a copper SFP when the line side runs SGMII for one.
  */
-static void sparx5_port_print(struct sparx5_private *priv, int port)
+/* The port's label, its node's "label" property, or "" without one */
+const char *sparx5_port_label(struct sparx5_private *priv, int port)
+{
+	return priv->ports[port].label ?: "";
+}
+
+/*
+ * The switch device a port runs on, by its interface: a BaseR port's 10G or
+ * 25G device, any other port's DEV2G5. Sparx5 only; "-" elsewhere.
+ */
+void sparx5_port_dev_name(struct sparx5_private *priv, int port, char *buf,
+			  size_t len)
+{
+	if (priv->data->target != SPARX5_TARGET)
+		snprintf(buf, len, "-");
+	else if (priv->ports[port].mac_type == IF_SFI)
+		snprintf(buf, len, "%s_%u",
+			 sparx5_port_is_25g(port) ? "DEV25G" : "DEV10G",
+			 sparx5_port_dev_index(port));
+	else
+		snprintf(buf, len, "DEV2G5_%d", port);
+}
+
+void sparx5_port_print_state(struct sparx5_private *priv, int port, bool live)
 {
 	struct sparx5_phy_port *p = &priv->ports[port];
 	struct malibu25_port_info info;
 	bool m25 = sparx5_port_phy_is_lan8044(priv, port);
 	char rate[8], fec[16] = "", media[16] = "";
-
-	if (port == priv->data->npi_port)
-		printf("NPI Port: ");
-	else
-		printf("Port %3d: ", port);
 
 	if (p->bandwidth >= SPEED_1000 && !(p->bandwidth % SPEED_1000))
 		snprintf(rate, sizeof(rate), "%uG", p->bandwidth / SPEED_1000);
@@ -1816,7 +1794,8 @@ static void sparx5_port_print(struct sparx5_private *priv, int port)
 			 p->phy_line_media_dt ? "*" : "");
 
 	printf("%-5s %3s %-6s %-11s",
-	       sparx5_port_has_link(priv, port, NULL) ? "Up" : "Down",
+	       (live ? sparx5_port_link_now(priv, port) :
+		sparx5_port_has_link(priv, port, NULL)) ? "Up" : "Down",
 	       rate, sparx5_port_if_name(p->mac_type), fec);
 	/*
 	 * How the host link came up: negotiated, forced by choice, or forced
@@ -1846,6 +1825,22 @@ static void sparx5_port_print(struct sparx5_private *priv, int port)
 }
 
 /*
+ * At network start: the port's label, or "Port N" for a port without one,
+ * then its state. The name keeps the width "Port N: " always had, so the
+ * columns that follow stay where they were.
+ */
+static void sparx5_port_print(struct sparx5_private *priv, int port)
+{
+	const char *label = sparx5_port_label(priv, port);
+
+	if (*label)
+		printf("%-9s ", label);
+	else
+		printf("Port %3d  ", port);
+	sparx5_port_print_state(priv, port, false);
+}
+
+/*
  * A clause-22 PHY that has a link and finished negotiating it. The link bit
  * latches low, so the first read can report a drop that is over; the second
  * is the current state.
@@ -1860,6 +1855,25 @@ static bool sparx5_phy_up(struct phy_device *phy)
 	bmsr = phy_read(phy, MDIO_DEVAD_NONE, MII_BMSR);
 	return bmsr >= 0 && (bmsr & BMSR_LSTATUS) &&
 	       (bmsr & BMSR_ANEGCOMPLETE);
+}
+
+/*
+ * A port's link as it is now. The network start leaves its verdict in
+ * phy->link, which goes stale as links come and go -- a LAN8044 line that
+ * comes up after the start, say. A LAN8044's line side as the PHY reports it,
+ * a clause-22 PHY's link bit, and otherwise what the switch end reads.
+ */
+bool sparx5_port_link_now(struct sparx5_private *priv, int port)
+{
+	struct phy_device *phy = priv->ports[port].phy;
+	struct malibu25_port_info info;
+
+	if (IS_ENABLED(CONFIG_PHY_MICROCHIP_LAN80XX) &&
+	    sparx5_port_phy_is_lan8044(priv, port))
+		return !malibu25_port_info(phy, &info) && info.line_up;
+	if (phy && !phy->is_c45)
+		return sparx5_phy_up(phy);
+	return sparx5_port_has_link(priv, port, NULL);
 }
 
 /*
@@ -1980,6 +1994,7 @@ static int sparx5_start(struct udevice *dev)
 
 		sparx5_port_print(priv, i);
 	}
+	priv->started = true;
 
 	return phy_ok ? 0 : ret_err;
 }
@@ -2330,6 +2345,42 @@ static void sparx5_port_rate_reset(struct sparx5_private *priv, int port,
 	p->sfp_rate_done = true;
 }
 
+/* "56", "56-59" or "56,58,60-63", as the malibu_* commands take them */
+int sparx5_parse_ports(const char *arg, int num_ports, u64 *mask)
+{
+	const char *s = arg;
+	u64 set = 0;
+
+	while (*s) {
+		unsigned long first, last;
+		char *end;
+
+		first = simple_strtoul(s, &end, 10);
+		if (end == s || first >= num_ports)
+			return -EINVAL;
+		last = first;
+		s = end;
+		if (*s == '-') {
+			s++;
+			last = simple_strtoul(s, &end, 10);
+			if (end == s || last >= num_ports || last < first)
+				return -EINVAL;
+			s = end;
+		}
+		while (first <= last)
+			set |= BIT_ULL(first++);
+		if (*s == ',')
+			s++;
+		else if (*s)
+			return -EINVAL;
+	}
+	if (!set)
+		return -EINVAL;
+
+	*mask = set;
+	return 0;
+}
+
 #if IS_ENABLED(CONFIG_CMD_SPARX5_DEBUG)
 /*
  * Change SFI ports' rates, and their LAN8044 channels' with them, now rather
@@ -2417,42 +2468,6 @@ static int sparx5_ports_set_rate(struct sparx5_private *priv, u64 ports,
 			phy_startup(priv->ports[port].phy);
 
 	return ret;
-}
-
-/* "56", "56-59" or "56,58,60-63", as the malibu_* commands take them */
-static int sparx5_parse_ports(const char *arg, int num_ports, u64 *mask)
-{
-	const char *s = arg;
-	u64 set = 0;
-
-	while (*s) {
-		unsigned long first, last;
-		char *end;
-
-		first = simple_strtoul(s, &end, 10);
-		if (end == s || first >= num_ports)
-			return -EINVAL;
-		last = first;
-		s = end;
-		if (*s == '-') {
-			s++;
-			last = simple_strtoul(s, &end, 10);
-			if (end == s || last >= num_ports || last < first)
-				return -EINVAL;
-			s = end;
-		}
-		while (first <= last)
-			set |= BIT_ULL(first++);
-		if (*s == ',')
-			s++;
-		else if (*s)
-			return -EINVAL;
-	}
-	if (!set)
-		return -EINVAL;
-
-	*mask = set;
-	return 0;
 }
 
 static int do_sparx5_rate(struct cmd_tbl *cmdtp, int flag, int argc,
@@ -3532,7 +3547,7 @@ U_BOOT_CMD(sparx5_aneg, 3, 0, do_sparx5_aneg,
 	   "    configured again.\n");
 #endif /* CONFIG_CMD_SPARX5_DEBUG */
 
-static bool sparx5_port_phy_is_lan8044(struct sparx5_private *priv, int port)
+bool sparx5_port_phy_is_lan8044(struct sparx5_private *priv, int port)
 {
 	struct phy_device *phy = priv->ports[port].phy;
 
@@ -3867,6 +3882,7 @@ static int sparx5_probe(struct udevice *dev)
 		}
 
 		priv->ports[i].active = true;
+		priv->ports[i].label = ofnode_read_string(node, "label");
 		priv->ports[i].phy_addr = phy_addr;
 		priv->ports[i].bus = bus;
 
@@ -4161,40 +4177,3 @@ U_BOOT_CMD(sparx5_cnt, 3, 0, do_sparx5_cnt,
 	   "    forwarding enable, so a port can be taken out of the flood to\n"
 	   "    see where traffic goes without it.\n");
 #endif /* CONFIG_CMD_SPARX5_DEBUG */
-
-static int do_switch(struct cmd_tbl *cmdtp, int flag, int argc,
-		     char * const argv[])
-{
-	struct sparx5_private *priv = dev_priv;
-	u8 mac[ETH_ALEN];
-	int i, addr, cnt = 0;
-	u32 cfg0, cfg1, cfg2;
-
-	if (priv) {
-		memset(mac, 0, sizeof(mac));
-		u32 vid = 0;
-		while (sparx5_mac_table_getnext(priv, mac, &addr, &vid, &cfg0, &cfg1, &cfg2) == 0) {
-			printf("%4d: %02x:%02x:%02x:%02x:%02x:%02x %d:%d 0x%08x 0x%08x 0x%08x\n",
-			       cnt++,
-			       mac[0], mac[1], mac[2],
-			       mac[3], mac[4], mac[5], vid, addr, cfg0, cfg1, cfg2);
-		}
-		for (i = 0; i < priv->data->num_ports; i++)
-			if (priv->ports[i].active) {
-				u32 val = 0;
-				bool up;
-
-				up = sparx5_port_has_link(priv, i, &val);
-				printf("%2d: Link %s (0x%08x)\n", i,
-				       up ? "Up" : "--", val);
-			}
-	}
-
-	return 0;
-}
-
-U_BOOT_CMD(
-	switch,	3,	1,	do_switch,
-	"display switch status",
-	""
-);
