@@ -101,7 +101,9 @@ A devicetree, ``arch/arm/dts/<board>.dts``
       format;
     - ``&uart0`` enabled, and the boot SPI NOR under ``&spi0``;
     - for networking, ``&switch`` with a node per port (``reg``,
-      ``phy-handle``, ``phys``, ``microchip,bandwidth``) and the PHYs on the
+      ``phy-handle``, ``phys``, ``microchip,bandwidth``, and optionally a
+      ``label``, the port's name in the ``switch`` command's output, such as
+      its front-panel name) and the PHYs on the
       ``mdioN`` buses they sit on. ``mscc,sparx5_edsx.dtsi`` describes the
       port properties.
 
