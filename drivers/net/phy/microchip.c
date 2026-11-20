@@ -28,11 +28,11 @@ static int lan8814_read_page_reg(struct phy_device *phydev,
 {
 	u32 data;
 
-	phy_write(phydev, 0, LAN8814_EXT_PAGE_ACCESS_CONTROL, page);
-	phy_write(phydev, 0, LAN8814_EXT_PAGE_ACCESS_ADDRESS_DATA, addr);
-	phy_write(phydev, 0, LAN8814_EXT_PAGE_ACCESS_CONTROL,
+	phy_write(phydev, MDIO_DEVAD_NONE, LAN8814_EXT_PAGE_ACCESS_CONTROL, page);
+	phy_write(phydev, MDIO_DEVAD_NONE, LAN8814_EXT_PAGE_ACCESS_ADDRESS_DATA, addr);
+	phy_write(phydev, MDIO_DEVAD_NONE, LAN8814_EXT_PAGE_ACCESS_CONTROL,
 		  (page | LAN8814_EXT_PAGE_ACCESS_CTRL_EP_FUNC));
-	data = phy_read(phydev, 0, LAN8814_EXT_PAGE_ACCESS_ADDRESS_DATA);
+	data = phy_read(phydev, MDIO_DEVAD_NONE, LAN8814_EXT_PAGE_ACCESS_ADDRESS_DATA);
 
 	return data;
 }
@@ -40,12 +40,12 @@ static int lan8814_read_page_reg(struct phy_device *phydev,
 static int lan8814_write_page_reg(struct phy_device *phydev,
 				  int page, u16 addr, u16 val)
 {
-	phy_write(phydev, 0, LAN8814_EXT_PAGE_ACCESS_CONTROL, page);
-	phy_write(phydev, 0, LAN8814_EXT_PAGE_ACCESS_ADDRESS_DATA, addr);
-	phy_write(phydev, 0, LAN8814_EXT_PAGE_ACCESS_CONTROL,
+	phy_write(phydev, MDIO_DEVAD_NONE, LAN8814_EXT_PAGE_ACCESS_CONTROL, page);
+	phy_write(phydev, MDIO_DEVAD_NONE, LAN8814_EXT_PAGE_ACCESS_ADDRESS_DATA, addr);
+	phy_write(phydev, MDIO_DEVAD_NONE, LAN8814_EXT_PAGE_ACCESS_CONTROL,
 		  (page | LAN8814_EXT_PAGE_ACCESS_CTRL_EP_FUNC));
 
-	val = phy_write(phydev, 0, LAN8814_EXT_PAGE_ACCESS_ADDRESS_DATA, val);
+	val = phy_write(phydev, MDIO_DEVAD_NONE, LAN8814_EXT_PAGE_ACCESS_ADDRESS_DATA, val);
 	if (val != 0) {
 		debug("Error: phy_write has returned error %d\n", val);
 		return val;
@@ -62,9 +62,9 @@ static int lan8814_config(struct phy_device *phydev)
 	val |= BIT(0);
 	lan8814_write_page_reg(phydev, 4, 67, val);
 
-	val = phy_read(phydev, 0, 0);
+	val = phy_read(phydev, MDIO_DEVAD_NONE, 0);
 	val |= BIT(9);
-	phy_write(phydev, 0, 0, val);
+	phy_write(phydev, MDIO_DEVAD_NONE, 0, val);
 
 	/* Disable ANEG QSGMII */
 	val = lan8814_read_page_reg(phydev, 5,
@@ -90,7 +90,7 @@ static int lan8804_config(struct phy_device *phydev)
 	val |= LAN8814_ALIGN_TX_A_B_SWAP;
 	lan8814_write_page_reg(phydev, 2, LAN8814_ALIGN_SWAP, val);
 
-	phy_write(phydev, 0, LAN8814_CONTROL, LAN8814_CONTROL_POLARITY);
+	phy_write(phydev, MDIO_DEVAD_NONE, LAN8814_CONTROL, LAN8814_CONTROL_POLARITY);
 	return genphy_config(phydev);
 }
 
