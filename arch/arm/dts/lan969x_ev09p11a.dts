@@ -57,6 +57,7 @@
 	ethernet-ports {
 		port29: port@29 {
 			reg = <29>;
+			label = "NPI";
 			phy-handle = <&phy3>;
 			phys = <IF_RGMII>;
 		};
