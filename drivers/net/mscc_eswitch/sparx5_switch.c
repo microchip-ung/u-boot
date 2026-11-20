@@ -3176,7 +3176,7 @@ static void sparx5_line_aneg_start(struct sparx5_private *priv, u64 ports,
 	struct sparx5_line_an_log *log;
 	struct malibu25_kr_status st;
 	int port, an = 0, fixed = 0;
-	u64 armed = 0, done = 0, kick = 0;
+	u64 armed = 0, done = 0, kick = 0, rs;
 	ulong start, start2;
 
 	if (!IS_ENABLED(CONFIG_PHY_MICROCHIP_LAN80XX_MCU_DFU) || !ports)
@@ -3245,8 +3245,12 @@ static void sparx5_line_aneg_start(struct sparx5_private *priv, u64 ports,
 	/*
 	 * A negotiation completes before the line's RS-FEC has aligned, so the
 	 * port line that follows would read it down: give each negotiated
-	 * line a moment to come up first.
+	 * line a moment to come up first. A line that negotiated RS-FEC is up
+	 * once it runs it -- the firmware switches it on after the
+	 * negotiation, and the line can read up before -- and again after the
+	 * FIFO pulse below, which takes it down for a moment.
 	 */
+	rs = kick;
 	start2 = get_timer(0);
 	while (an && get_timer(start2) < SPX5_LINE_AN_UP_MS) {
 		bool all_up = true;
@@ -3257,7 +3261,9 @@ static void sparx5_line_aneg_start(struct sparx5_private *priv, u64 ports,
 
 			if (!(armed & BIT_ULL(port)) || p->line_an_fallback)
 				continue;
-			if (malibu25_port_info(p->phy, &info) || !info.line_up) {
+			if (malibu25_port_info(p->phy, &info) || !info.line_up ||
+			    ((rs & BIT_ULL(port)) &&
+			     info.line_fec != MALIBU25_FEC_RS)) {
 				all_up = false;
 				continue;
 			}
@@ -3272,9 +3278,10 @@ static void sparx5_line_aneg_start(struct sparx5_private *priv, u64 ports,
 			if (kick & BIT_ULL(port)) {
 				kick &= ~BIT_ULL(port);
 				malibu25_rsfec_fifo_kick(p->phy, true);
+				all_up = false;
 			}
 		}
-		if (all_up && !kick)
+		if (all_up)
 			break;
 		mdelay(SPX5_HOST_AN_PHY_POLL_MS);
 	}
