@@ -186,10 +186,12 @@ void sparx5_board_switch_init(void)
 		/* Its LAN8044 PHYs and SFP cages need nothing here */
 		break;
 	case BOARD_TYPE_PCB135:
-		// Take pcb135 out of reset and hold GPIO16 low to release coma mode
+		// Reset the PHYs, then hold GPIO16 low to release coma mode
 		writel(0x93000, MSCC_DEVCPU_GCB_GPIO_OE);
 		writel(0x80000, MSCC_DEVCPU_GCB_GPIO_OUT_CLR);
+		mdelay(10);
 		writel(0x80000, MSCC_DEVCPU_GCB_GPIO_OUT_SET);
+		mdelay(100);
 		break;
 	case BOARD_TYPE_PCB135_REV3:
 		// Take pcb135 out of reset
