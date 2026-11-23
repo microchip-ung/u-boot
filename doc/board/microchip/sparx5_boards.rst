@@ -7,12 +7,15 @@ U-Boot's Sparx5 support is split in two layers, so that a board of one's own
 can be added next to Microchip's reference boards and built from the same
 tree, without changing or copying Microchip's board code.
 
-- **The SoC**, ``CONFIG_SOC_SPARX5``: everything every Sparx5 board needs, in
+- **The SoC**, ``CONFIG_ARCH_SPARX5``: everything every Sparx5 board needs, in
   ``arch/arm/mach-sparx5/`` and the Sparx5 drivers.
-- **A board target**, which selects ``SOC_SPARX5`` and adds the board's own
-  code, devicetree, environment and defconfig.
+- **A board target**, chosen under it in ``arch/arm/mach-sparx5/Kconfig``,
+  which adds the board's own code, devicetree, environment and defconfig.
 
-Two board targets are in the tree:
+This is how ARM SoC families are organised in U-Boot generally (Rockchip,
+AT91 and others): the family is an ``ARCH_`` symbol in the target choice of
+``arch/arm/Kconfig``, and its boards a second choice in the family's machine
+directory. Two board targets are in the tree:
 
 ``CONFIG_TARGET_SPARX5``
     Microchip's reference boards, the pcb134, the pcb135 and the EDS-X
@@ -23,13 +26,10 @@ Two board targets are in the tree:
     A minimal board built on the SoC alone, in
     ``board/microchip/sparx5_example/``, as a template (`The example board`_).
 
-This follows the split the MIPS VCore-III boards already use
-(``SOC_VCOREIII`` in ``arch/mips/mach-mscc/Kconfig``).
-
 What the SoC provides
 ---------------------
 
-``SOC_SPARX5`` selects the CPU, interrupt controller, driver model and serial
+``ARCH_SPARX5`` selects the CPU, interrupt controller, driver model and serial
 support, the ``boot0`` hook and the early and late architecture hooks. Its
 code, in ``arch/arm/mach-sparx5/``, provides for every board:
 
@@ -54,19 +54,18 @@ code, in ``arch/arm/mach-sparx5/``, provides for every board:
 - the shared configuration header, ``include/configs/sparx5.h``
   (``CONFIG_SYS_CONFIG_NAME`` defaults to ``sparx5``).
 
-The SoC's drivers depend on ``SOC_SPARX5``, not on a board: the clock,
+The SoC's drivers depend on ``ARCH_SPARX5``, not on a board: the clock,
 pin control, serial GPIO, SDHCI and switch drivers.
 
 What a board provides
 ---------------------
 
 A target symbol
-    In ``arch/arm/Kconfig``, in the target ``choice``, selecting
-    ``SOC_SPARX5``, and a ``source`` line for the board's Kconfig::
+    In ``arch/arm/mach-sparx5/Kconfig``, in the "Sparx5 board" ``choice``,
+    and a ``source`` line for the board's Kconfig next to the others there::
 
         config TARGET_MYBOARD
                 bool "My Sparx5 board"
-                select SOC_SPARX5
 
 A board directory, ``board/<vendor>/<board>/``
     - ``Kconfig``, inside ``if TARGET_MYBOARD``, setting ``SYS_BOARD`` and
@@ -108,7 +107,8 @@ A devicetree, ``arch/arm/dts/<board>.dts``
       port properties.
 
 A defconfig, ``configs/<board>_defconfig``
-    Setting ``CONFIG_TARGET_MYBOARD``, ``CONFIG_DEFAULT_DEVICE_TREE``,
+    Setting ``CONFIG_ARCH_SPARX5``, ``CONFIG_TARGET_MYBOARD``,
+    ``CONFIG_DEFAULT_DEVICE_TREE``,
     ``CONFIG_ENV_SOURCE_FILE``, ``CONFIG_TEXT_BASE`` (``0x00000000`` for an
     image booted from the SPI NOR) and the drivers the board uses. Keep it
     minimised with ``make savedefconfig``.

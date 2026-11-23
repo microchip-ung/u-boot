@@ -49,7 +49,7 @@ config PINCTRL_MSCC_SERVAL
 	    Microsemi serval SoCs.
 
 config PINCTRL_MSCC_SPARX5
-	depends on SOC_SPARX5 && PINCTRL_FULL && OF_CONTROL
+	depends on ARCH_SPARX5 && PINCTRL_FULL && OF_CONTROL
 	select PINCTRL_MSCC
 	default y
 	bool "Microsemi Sparx5 family pin control driver"

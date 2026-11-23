@@ -47,7 +47,7 @@ config MSCC_FELIX_SWITCH
 
 config MSCC_SPARX5_SWITCH
 	bool "Sparx5 switch driver"
-	depends on DM_ETH && SOC_SPARX5
+	depends on DM_ETH && ARCH_SPARX5
 	select PHYLIB
 	help
 	  This driver supports the Sparx5 network switch device.
