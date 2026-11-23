@@ -221,7 +221,7 @@
 		};
 
                 sgpio: gpio@61101036c {
-			compatible = "mscc,ocelot-sgpio";
+			compatible = "microchip,sparx5-sgpio";
 			status = "disabled";
 			clocks = <&sys_clk>;
 			pinctrl-0 = <&sgpio_pins>;
@@ -230,6 +230,21 @@
 			gpio-controller;
 			#gpio-cells = <2>;
 			gpio-ranges = <&sgpio 0 0 64>;
+		};
+
+		/*
+		 * Serial GPIO controller 2. A pin is bit * 32 + port: with
+		 * three bits per port, bit 1 of port 28 is pin 60.
+		 */
+		sgpio2: gpio@61101059c {
+			compatible = "microchip,sparx5-sgpio";
+			status = "disabled";
+			clocks = <&sys_clk>;
+			pinctrl-0 = <&sgpio2_pins>;
+			pinctrl-names = "default";
+			reg = <0x6 0x1101059c 0x100>;
+			gpio-controller;
+			#gpio-cells = <2>;
 		};
 
 		switch: switch@0 {
