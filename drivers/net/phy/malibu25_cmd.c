@@ -15,10 +15,10 @@
 #include <linux/string.h>
 #include <linux/io.h>
 #include <miiphy.h>
-#include "../../../drivers/net/mscc_eswitch/mscc_miim.h"
-#include "../../../drivers/net/phy/malibu25.h"
+#include "../mscc_eswitch/mscc_miim.h"
+#include "malibu25.h"
 #ifdef CONFIG_CMD_MALIBU_DEBUG
-#include "../../../drivers/net/phy/malibu25_mcu.h"
+#include "malibu25_mcu.h"
 #endif /* CONFIG_CMD_MALIBU_DEBUG */
 
 #define MALIBU_PROBE_MAX_BUSES	4

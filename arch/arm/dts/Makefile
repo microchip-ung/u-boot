@@ -356,6 +356,7 @@ dtb-$(CONFIG_TARGET_SPARX5) += \
         sparx5_pcb135_nand.dtb \
         sparx5_pcb135_emmc.dtb \
         sparx5_edsx.dtb
+dtb-$(CONFIG_TARGET_SPARX5_EXAMPLE) += sparx5_example.dtb
 dtb-$(CONFIG_TARGET_LAN966X) += \
 	lan966x_pcb8291.dtb \
 	lan966x_pcb8290.dtb \

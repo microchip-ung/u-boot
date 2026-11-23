@@ -393,6 +393,16 @@ int board_init(void)
 	return 0;
 }
 
+/*
+ * The switch driver's hook at switch start, before it configures any port.
+ * The driver used to call board_init() there, so repeat it, as before.
+ */
+void sparx5_board_switch_init(void);
+void sparx5_board_switch_init(void)
+{
+	board_init();
+}
+
 int board_late_init(void)
 {
 	lan969x_otp_init();

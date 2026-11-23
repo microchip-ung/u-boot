@@ -93,6 +93,10 @@
 		 * host link is negotiated with clause 73 at network start, at
 		 * 10G and 25G, and falls back to forced if that fails.
 		 *
+		 * label names the port in the switch command's output: here
+		 * the card slot and the cage's silk-screen name, the cages
+		 * reading SFP3 to SFP0 from left to right on each card.
+		 *
 		 * microchip,line-aneg = "off" keeps the PHY's line side forced;
 		 * by default a port with a DAC in its cage negotiates its line
 		 * with clause 73 and clause-72 training at network start, at the
@@ -102,6 +106,7 @@
 		 */
 		port56: port@56 {
 			reg = <56>;
+			label = "S1-SFP3";
 			microchip,bandwidth = <25000>;
 			phy-handle = <&phy27>;
 			phys = <IF_SFI FA_SERDES_TYPE_25G 25>;
@@ -110,6 +115,7 @@
 
 		port57: port@57 {
 			reg = <57>;
+			label = "S1-SFP2";
 			microchip,bandwidth = <25000>;
 			phy-handle = <&phy26>;
 			phys = <IF_SFI FA_SERDES_TYPE_25G 26>;
@@ -118,6 +124,7 @@
 
 		port58: port@58 {
 			reg = <58>;
+			label = "S1-SFP1";
 			microchip,bandwidth = <25000>;
 			phy-handle = <&phy25>;
 			phys = <IF_SFI FA_SERDES_TYPE_25G 27>;
@@ -126,6 +133,7 @@
 
 		port59: port@59 {
 			reg = <59>;
+			label = "S1-SFP0";
 			microchip,bandwidth = <25000>;
 			phy-handle = <&phy24>;
 			phys = <IF_SFI FA_SERDES_TYPE_25G 28>;
@@ -134,6 +142,7 @@
 
 		port60: port@60 {
 			reg = <60>;
+			label = "S2-SFP3";
 			microchip,bandwidth = <25000>;
 			phy-handle = <&phy31>;
 			phys = <IF_SFI FA_SERDES_TYPE_25G 29>;
@@ -142,6 +151,7 @@
 
 		port61: port@61 {
 			reg = <61>;
+			label = "S2-SFP2";
 			microchip,bandwidth = <25000>;
 			phy-handle = <&phy30>;
 			phys = <IF_SFI FA_SERDES_TYPE_25G 30>;
@@ -150,6 +160,7 @@
 
 		port62: port@62 {
 			reg = <62>;
+			label = "S2-SFP1";
 			microchip,bandwidth = <25000>;
 			phy-handle = <&phy29>;
 			phys = <IF_SFI FA_SERDES_TYPE_25G 31>;
@@ -158,6 +169,7 @@
 
 		port63: port@63 {
 			reg = <63>;
+			label = "S2-SFP0";
 			microchip,bandwidth = <25000>;
 			phy-handle = <&phy28>;
 			phys = <IF_SFI FA_SERDES_TYPE_25G 32>;
@@ -167,6 +179,7 @@
 		/* Management port, 1G SGMII to the on-board copper PHY */
 		port64: port@64 {
 			reg = <64>;
+			label = "NPI";
 			phy-handle = <&phy0>;
 			phys = <IF_SGMII FA_SERDES_TYPE_6G 0>; // type serdes serdes#
 		};

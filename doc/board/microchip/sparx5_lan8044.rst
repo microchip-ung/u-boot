@@ -148,11 +148,13 @@ Reading the port line
 
 ::
 
-    Port  56: Up    25G SFI    rs/cl74     host:fixed  line:an     25g-dac2m   LAN8044 @27
+    S1-SFP3   Up    25G SFI    rs/cl74     host:fixed  line:an     25g-dac2m   LAN8044 @27
 
 =================  ===============================================================
 Field              Meaning
 =================  ===============================================================
+``S1-SFP3``        the port's label, its node's ``label`` property, or
+                   ``Port 56`` for a port without one
 ``Up``/``Down``    the port's link, as the switch sees it
 ``25G SFI``        the port's rate and interface
 ``rs/cl74``        the FEC each LAN8044 side runs, line then host, as read back
@@ -167,6 +169,10 @@ Field              Meaning
 ``LAN8044 @27``    the PHY and its MIIM address; ``, 1000BASE-T`` follows for a
                    copper SFP
 =================  ===============================================================
+
+``switch`` shows the same line again at any time, with its link read at that
+moment, and ``switch map`` shows how each port is wired: see
+:ref:`sparx5-switch-command`.
 
 How a port's settings are chosen
 --------------------------------
@@ -232,6 +238,7 @@ Each front port is a switch port node with its rate, its SerDes and a
         ethernet-ports {
             port56: port@56 {
                 reg = <56>;
+                label = "S1-SFP3";
                 microchip,bandwidth = <25000>;
                 phy-handle = <&phy27>;
                 phys = <IF_SFI FA_SERDES_TYPE_25G 25>;
@@ -269,6 +276,9 @@ Property                 Values                                 Default
 ``microchip,host-aneg``  ``"on"``, ``"off"``                    ``"on"``; the EDS-X sets
                                                                 ``"off"``
 ``microchip,line-aneg``  ``"on"``, ``"off"``                    ``"on"``
+``label``                a string: the port's name in the       none; the EDS-X names
+                         ``switch`` command's output            its ports by slot and
+                                                                cage (``S1-SFP3``)
 =======================  =====================================  ========================
 
 ``microchip,host-aneg`` negotiates the host link -- the board trace between the

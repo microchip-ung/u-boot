@@ -59,6 +59,7 @@
 	ethernet-ports {
 		port24: port@24 {
 			reg = <24>;
+			label = "NPI";
 			phys = <IF_SGMII_CISCO FA_SERDES_TYPE_10G 6>;
 		};
 	};

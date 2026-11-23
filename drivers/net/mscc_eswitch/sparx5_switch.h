@@ -41,6 +41,8 @@ struct mscc_match_data {
 
 struct sparx5_phy_port {
 	bool active;
+	/* The port node's label, e.g. a front-panel name; NULL without one */
+	const char *label;
 	struct mii_dev *bus;
 	u8 phy_addr;
 	struct phy_device *phy;
@@ -125,6 +127,21 @@ struct sparx5_private {
 	 * sparx5_serdes_private
 	 */
 	void *serdes;
+
+	/* The ports are configured: the network has started at least once */
+	bool started;
 };
+
+/* Shared with the switch command, sparx5_switch_cmd.c */
+struct sparx5_private *sparx5_switch_priv(void);
+int sparx5_parse_ports(const char *arg, int num_ports, u64 *mask);
+const char *sparx5_port_label(struct sparx5_private *priv, int port);
+void sparx5_port_dev_name(struct sparx5_private *priv, int port, char *buf,
+			  size_t len);
+const char *sparx5_port_if_name(u32 mac_type);
+bool sparx5_port_has_link(struct sparx5_private *priv, int port, u32 *raw);
+bool sparx5_port_phy_is_lan8044(struct sparx5_private *priv, int port);
+bool sparx5_port_link_now(struct sparx5_private *priv, int port);
+void sparx5_port_print_state(struct sparx5_private *priv, int port, bool live);
 
 #endif /* _SPARX5_SWITCH_H_ */

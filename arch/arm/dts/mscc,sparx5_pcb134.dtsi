@@ -31,6 +31,7 @@
 	ethernet-ports {
 		port64: port@64 {
 			reg = <64>;
+			label = "NPI";
 			phy-handle = <&phy0>;
 			phys = <IF_SGMII FA_SERDES_TYPE_6G 0>; // type serdes serdes#
 		};

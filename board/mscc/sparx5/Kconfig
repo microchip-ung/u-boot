@@ -1,54 +1,11 @@
 # SPDX-License-Identifier: (GPL-2.0+ OR MIT)
 
-if SOC_SPARX5
+if TARGET_SPARX5
 
 config SYS_BOARD
 	default "sparx5"
 
 config SYS_VENDOR
 	default "mscc"
-
-config SYS_SOC
-	default "sparx5"
-
-config SYS_CONFIG_NAME
-	default "sparx5"
-
-config TEXT_BASE
-	default 0x35000000
-
-config SPARX5_SKIP_DRAM_INIT
-	bool "Skip DDR controller training in dram_init()"
-	help
-	  Assume DRAM has already been trained and is live (e.g. by a NOR
-	  loader U-Boot that handed off execution without a reset), and only
-	  read the DRAM size out of the devicetree instead of re-running the
-	  DDR controller/PHY training sequence. Retraining already-live DRAM
-	  while running out of it can corrupt the running image, so this is
-	  only safe for images entered directly into already-initialized
-	  DRAM (e.g. via JTAG), never for a normal boot from reset.
-
-config CMD_MALIBU_PROBE
-	bool "LAN8044 (Malibu-25) bring-up commands"
-	depends on PHY_MICROCHIP_LAN80XX && CMDLINE
-	select CMD_MDIO
-	help
-	  Add malibu_probe, malibu_link, malibu_link_line, malibu_status and
-	  malibu_sfp, which reach a LAN8044 over a raw MIIM bus: identify the
-	  PHY at an address, bring a channel up at a fixed speed, report its
-	  SerDes and PCS state, and read its SFP cage and module EEPROM.
-	  They work apart from the switch driver's configuration of the same
-	  channels, for board bring-up and fault finding.
-
-config CMD_MALIBU_DEBUG
-	bool "LAN8044 (Malibu-25) characterisation commands"
-	depends on CMD_MALIBU_PROBE
-	help
-	  Add the LAN8044 commands used to characterise links and the chip,
-	  and the driver hooks they rely on: the SerDes self test, internal
-	  loopback, receiver and datapath resets, a restart soak, transmit
-	  equalisation overrides, the equaliser and packet monitor readouts,
-	  a channel listing, and the MCU and clause-73 controls and traces.
-	  Without this option the hooks are not compiled into the driver.
 
 endif
