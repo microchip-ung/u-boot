@@ -33,5 +33,38 @@
 			phy-handle = <&phy0>;
 			phys = <IF_SGMII FA_SERDES_TYPE_6G 0>; // type serdes serdes#
 		};
+
+		/*
+		 * The four SFP28 cages, straight on the Sparx5's 25G SerDes
+		 * with no PHY between: the port reads its link from its own
+		 * PCS.
+		 */
+		port60: port@60 {
+			reg = <60>;
+			label = "SFP0";
+			microchip,bandwidth = <25000>;
+			phys = <IF_SFI FA_SERDES_TYPE_25G 29>;
+		};
+
+		port61: port@61 {
+			reg = <61>;
+			label = "SFP1";
+			microchip,bandwidth = <25000>;
+			phys = <IF_SFI FA_SERDES_TYPE_25G 30>;
+		};
+
+		port62: port@62 {
+			reg = <62>;
+			label = "SFP2";
+			microchip,bandwidth = <25000>;
+			phys = <IF_SFI FA_SERDES_TYPE_25G 31>;
+		};
+
+		port63: port@63 {
+			reg = <63>;
+			label = "SFP3";
+			microchip,bandwidth = <25000>;
+			phys = <IF_SFI FA_SERDES_TYPE_25G 32>;
+		};
 	};
 };
