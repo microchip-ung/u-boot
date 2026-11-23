@@ -1512,31 +1512,41 @@ bool sparx5_port_has_link(struct sparx5_private *priv, int port, u32 *raw)
 	}
 
 	/*
-	 * A BaseR port without a PHY. Its own transmit monitor cannot answer
-	 * this: an idle BaseR MAC emits local-fault ordered sets -- valid
-	 * 64b/66b, and what lets a far end reach block lock before traffic
-	 * exists -- and the port's own receiver counts them, so the monitor
-	 * reads IDLE plus LOCAL_ERR on a healthy quiet port. Nothing else here
-	 * carries the verdict either: the gigabit PCS below is not in this
-	 * port's datapath at all.
+	 * A BaseR port without a PHY, an SFP cage on the SerDes: up when its
+	 * transmit monitor reads idle and nothing else. The reconciliation
+	 * sublayer sends idles only while its receiver has the partner's
+	 * stream; without one it sends a remote fault and sees a local one,
+	 * and either leaves the monitor off pure idle. Linux and the
+	 * reference read the link of such a port the same way.
 	 */
-	if (priv->ports[port].mac_type == IF_SFI) {
+	if (priv->ports[port].mac_type == IF_SFI &&
+	    priv->ports[port].bandwidth != SPEED_1000) {
+		val = sparx5_baser_tx_monitor(priv, port, NULL);
 		if (raw)
-			*raw = 0;
-		return false;
+			*raw = val;
+		return val == DEV10G_MAC_TX_MONITOR_STICKY_IDLE_STATE_STICKY;
 	}
 
-	if (priv->ports[port].bus) {
-		val = spx5_rd(priv, DEV2G5_PCS1G_LINK_STATUS(port));
-		mask = DEV2G5_PCS1G_LINK_STATUS_LINK_STATUS;
-	} else {
-		val = spx5_rd(priv, DEV2G5_PCS1G_ANEG_STATUS(port));
-		mask = DEV2G5_PCS1G_ANEG_STATUS_ANEG_COMPLETE;
-	}
+	/*
+	 * Any gigabit port without a PHY, a BaseR port run at 1G included:
+	 * the gigabit PCS has the link once it is in sync and its link state
+	 * says so, and a negotiating port has also completed negotiation.
+	 * Completion alone is no verdict: a port that does not negotiate
+	 * never completes, and one that did stays complete after its
+	 * partner goes.
+	 */
+	val = spx5_rd(priv, DEV2G5_PCS1G_LINK_STATUS(port));
 	if (raw)
 		*raw = val;
+	mask = DEV2G5_PCS1G_LINK_STATUS_LINK_STATUS |
+	       DEV2G5_PCS1G_LINK_STATUS_SYNC_STATUS;
+	if ((val & mask) != mask)
+		return false;
+	if (priv->ports[port].mac_type != IF_SGMII_CISCO)
+		return true;
 
-	return !!(val & mask);
+	return !!(spx5_rd(priv, DEV2G5_PCS1G_ANEG_STATUS(port)) &
+		  DEV2G5_PCS1G_ANEG_STATUS_ANEG_COMPLETE);
 }
 
 /*
