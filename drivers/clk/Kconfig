@@ -152,7 +152,7 @@ config CLK_K210_SET_RATE
 
 config CLK_LAN966X
 	bool "Clock support for LAN966X, LAN969X"
-	depends on CLK && (TARGET_LAN966X || TARGET_LAN969X)
+	depends on CLK && (TARGET_LAN966X || SOC_LAN969X)
 	default y
 	help
 	  Clock driver for Microchip LAN96XX platforms.

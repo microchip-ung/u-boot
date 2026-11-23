@@ -1,0 +1,20 @@
+# SPDX-License-Identifier: GPL-2.0+
+
+if SOC_LAN969X
+
+config SYS_SOC
+	default "lan969x"
+
+config SYS_CONFIG_NAME
+	default "lan969x"
+
+config TARGET_LAN969X_SRAM
+	bool "Enable lan969x target for running in SRAM only"
+	default n
+	help
+	  Build an image that runs from the LAN969x's on-chip SRAM only,
+	  for a board without DDR: U-Boot takes the SRAM as its memory, and
+	  board detection takes the board to be the EV09P11A, the board
+	  this is used on.
+
+endif
