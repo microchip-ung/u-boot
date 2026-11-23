@@ -8,10 +8,10 @@ U-Boot's LAN969x support is split in two layers, as Sparx5's is
 Microchip's boards and built from the same tree, without changing or copying
 Microchip's board code.
 
-- **The SoC**, ``CONFIG_SOC_LAN969X``: everything every LAN969x board needs,
+- **The SoC**, ``CONFIG_ARCH_LAN969X``: everything every LAN969x board needs,
   in ``arch/arm/mach-lan969x/`` and the LAN969x drivers.
-- **A board target**, which selects ``SOC_LAN969X`` and adds the board's own
-  code, devicetree, environment and defconfig.
+- **A board target**, chosen under it in ``arch/arm/mach-lan969x/Kconfig``,
+  which adds the board's own code, devicetree, environment and defconfig.
 
 One board target is in the tree, ``CONFIG_TARGET_LAN969X``: Microchip's own
 boards, in ``board/microchip/lan969x/``. The board is detected at boot, so one
@@ -26,7 +26,7 @@ segments, so a board's devicetree has no DDR configuration to carry.
 What the SoC provides
 ---------------------
 
-``SOC_LAN969X`` selects ARM64, TF-A boot support, driver model, serial support
+``ARCH_LAN969X`` selects ARM64, TF-A boot support, driver model, serial support
 and the devicetree. Its code, in ``arch/arm/mach-lan969x/``, provides for
 every board:
 
@@ -50,7 +50,7 @@ every board:
 ``CONFIG_TARGET_LAN969X_SRAM`` builds an image that runs from the on-chip
 SRAM only, for a board without DDR.
 
-The SoC's drivers depend on ``SOC_LAN969X``, not on a board: the clock, SDHCI,
+The SoC's drivers depend on ``ARCH_LAN969X``, not on a board: the clock, SDHCI,
 SPI and switch drivers.
 
 What a board provides
@@ -60,12 +60,11 @@ The same as a Sparx5 board, except for the devicetree's DDR configuration
 (see :doc:`sparx5_boards`, *What a board provides*):
 
 A target symbol
-    In ``arch/arm/Kconfig``, in the target ``choice``, selecting
-    ``SOC_LAN969X``, and a ``source`` line for the board's Kconfig::
+    In ``arch/arm/mach-lan969x/Kconfig``, in the "LAN969x board" ``choice``,
+    and a ``source`` line for the board's Kconfig next to the one there::
 
         config TARGET_MYBOARD
                 bool "My LAN969x board"
-                select SOC_LAN969X
 
 A board directory, ``board/<vendor>/<board>/``
     - ``Kconfig``, inside ``if TARGET_MYBOARD``, setting ``SYS_BOARD`` and
@@ -103,7 +102,8 @@ A devicetree, ``arch/arm/dts/<board>.dts``
     port.
 
 A defconfig, ``configs/<board>_defconfig``
-    Setting ``CONFIG_TARGET_MYBOARD``, ``CONFIG_DEFAULT_DEVICE_TREE``,
+    Setting ``CONFIG_ARCH_LAN969X``, ``CONFIG_TARGET_MYBOARD``,
+    ``CONFIG_DEFAULT_DEVICE_TREE``,
     ``CONFIG_ENV_SOURCE_FILE``, ``CONFIG_TFABOOT``, the environment drivers for
     the boot media the board supports (``CONFIG_ENV_IS_IN_MMC``,
     ``_SPI_FLASH``, ``_FAT``) and the drivers the board uses. Keep it
@@ -117,7 +117,8 @@ There is no LAN969x example board in the tree. The Sparx5 example board
 takes -- the target symbol, the board directory, the devicetree and the
 defconfig -- and serves as the template, with these differences:
 
-- the target selects ``SOC_LAN969X`` instead of ``SOC_SPARX5``;
+- the target goes in ``arch/arm/mach-lan969x/Kconfig``'s board choice, and
+  the defconfig sets ``CONFIG_ARCH_LAN969X`` instead of ``CONFIG_ARCH_SPARX5``;
 - the devicetree includes ``lan969x_a0.dtsi`` and ``lan969x.dtsi``, and has no
   DDR configuration;
 - the defconfig starts from ``mchp_lan969x_defconfig`` rather than the Sparx5

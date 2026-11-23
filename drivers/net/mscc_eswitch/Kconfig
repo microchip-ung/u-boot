@@ -72,7 +72,7 @@ config MSCC_LAN966X_SWITCH
 
 config MSCC_LAN969X_SWITCH
 	bool "LAN966X switch driver"
-	depends on DM_ETH && SOC_LAN969X
+	depends on DM_ETH && ARCH_LAN969X
 	select PHYLIB
 	help
 	  This driver supports the LAN969X network switch device.
