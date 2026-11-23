@@ -1164,6 +1164,11 @@ static int sparx5_cmu_cfg(struct sparx5_serdes_private *priv, u32 cmu_idx)
 {
 	void __iomem *cmu_tgt, *cmu_cfg_tgt;
 	u32 spd10g = 1;
+	int err;
+
+	/* Configure each CMU once, as a repeat reset interrupts the lanes already using it */
+	if (priv->cmu_cfg_done & BIT(cmu_idx))
+		return 0;
 
 	if (cmu_idx == 1 || cmu_idx == 4 || cmu_idx == 7 ||
 	    cmu_idx == 10 || cmu_idx == 13) {
@@ -1173,7 +1178,11 @@ static int sparx5_cmu_cfg(struct sparx5_serdes_private *priv, u32 cmu_idx)
 	cmu_tgt = sdx5_inst_get(priv, TARGET_SD_CMU, cmu_idx);
 	cmu_cfg_tgt = sdx5_inst_get(priv, TARGET_SD_CMU_CFG, cmu_idx);
 
-	return sparx5_cmu_apply_cfg(priv, cmu_idx, cmu_tgt, cmu_cfg_tgt, spd10g);
+	err = sparx5_cmu_apply_cfg(priv, cmu_idx, cmu_tgt, cmu_cfg_tgt, spd10g);
+	if (!err)
+		priv->cmu_cfg_done |= BIT(cmu_idx);
+
+	return err;
 }
 
 /* Map of 6G/10G serdes mode and index to CMU index. */
@@ -1234,6 +1243,8 @@ static void sparx5_serdes_cmu_power_off(struct sparx5_serdes_private *priv)
 {
 	void __iomem *cmu_inst, *cmu_cfg_inst;
 	int i;
+
+	priv->cmu_cfg_done = 0;
 
 	/* Power down each CMU */
 	for (i = 0; i < priv->data->consts.cmu_max; i++) {

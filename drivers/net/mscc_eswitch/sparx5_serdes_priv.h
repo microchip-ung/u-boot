@@ -36,6 +36,7 @@ struct sparx5_serdes_private {
 	void __iomem *regs[NUM_TARGETS];
 	struct sparx5_serdes_phy *phys[SPX5_SERDES_MAX];
 	bool cmu_enabled;
+	u32 cmu_cfg_done;
 	unsigned long coreclock;
 	struct sparx5_serdes_match_data *data;
 };
