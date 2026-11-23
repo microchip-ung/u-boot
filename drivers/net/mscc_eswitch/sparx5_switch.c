@@ -1836,6 +1836,10 @@ void sparx5_port_print_state(struct sparx5_private *priv, int port, bool live)
 		       p->phy->addr);
 	if (m25 && info.line_sgmii)
 		printf(", 1000BASE-T");
+	/* A cage on the SerDes that can tell whether it holds a module */
+	if (dm_gpio_is_valid(&p->sfp_present))
+		printf(" SFP%s", dm_gpio_get_value(&p->sfp_present) > 0 ?
+		       "" : " (empty)");
 	printf("\n");
 }
 
@@ -1942,6 +1946,9 @@ static bool sparx5_phyless_start(struct sparx5_private *priv)
 	for (port = 0; port < priv->data->num_ports; port++) {
 		if (!priv->ports[port].active || priv->ports[port].phy)
 			continue;
+		/* The module's transmitter on, for the partner to lock to */
+		if (dm_gpio_is_valid(&priv->ports[port].sfp_tx_disable))
+			dm_gpio_set_value(&priv->ports[port].sfp_tx_disable, 0);
 		sparx5_port_init(priv, port);
 		any = true;
 	}
@@ -3837,6 +3844,24 @@ U_BOOT_CMD(sparx5_txtest, 6, 0, do_sparx5_txtest,
 	   "    the wire -- that is the point of the command.\n");
 #endif /* CONFIG_CMD_SPARX5_DEBUG */
 
+/*
+ * An SFP cage straight on the SerDes, from the port's "sfp" node as Linux
+ * has it: the transmitter disable, held asserted until the port is brought
+ * up at network start, and the module's presence. Both are optional.
+ */
+static void sparx5_port_sfp_parse(struct sparx5_phy_port *p, ofnode node)
+{
+	struct ofnode_phandle_args args;
+
+	if (ofnode_parse_phandle_with_args(node, "sfp", NULL, 0, 0, &args))
+		return;
+	gpio_request_by_name_nodev(args.node, "tx-disable-gpios", 0,
+				   &p->sfp_tx_disable,
+				   GPIOD_IS_OUT | GPIOD_IS_OUT_ACTIVE);
+	gpio_request_by_name_nodev(args.node, "mod-def0-gpios", 0,
+				   &p->sfp_present, GPIOD_IS_IN);
+}
+
 static int sparx5_probe(struct udevice *dev)
 {
 	u32 serdes_args[SERDES_ARG_MAX];
@@ -3952,6 +3977,7 @@ static int sparx5_probe(struct udevice *dev)
 
 		priv->ports[i].active = true;
 		priv->ports[i].label = ofnode_read_string(node, "label");
+		sparx5_port_sfp_parse(&priv->ports[i], node);
 		priv->ports[i].phy_addr = phy_addr;
 		priv->ports[i].bus = bus;
 

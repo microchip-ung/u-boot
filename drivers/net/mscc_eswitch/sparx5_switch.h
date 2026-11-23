@@ -7,6 +7,8 @@
 #ifndef _SPARX5_SWITCH_H_
 #define _SPARX5_SWITCH_H_
 
+#include <asm/gpio.h>
+
 #include "sparx5_serdes.h"
 
 #include "mscc_xfer.h"
@@ -71,6 +73,13 @@ struct sparx5_phy_port {
 	 * rate set by hand: see sparx5_ports_sfp_rate()
 	 */
 	bool sfp_rate_done;
+	/*
+	 * An SFP cage on the SerDes, from the port's "sfp" node: the module's
+	 * transmitter disable and its presence (MOD_DEF0). Either may be
+	 * missing; a cage behind a LAN8044 has them through the PHY instead.
+	 */
+	struct gpio_desc sfp_tx_disable;
+	struct gpio_desc sfp_present;
 	bool phy_configured;
 	/*
 	 * The line preset the PHY was configured with, and whether it is the

@@ -24,6 +24,46 @@
 	};
 };
 
+/*
+ * Serial GPIO controller 2 carries the SFP28 cages' signals, three bits per
+ * port on ports 28 to 31, one per cage: as outputs, bit 0 the transmitter
+ * disable, inverted on the board, so driving it high turns the transmitter
+ * on; as inputs, bit 0 loss of signal and bit 1 the module's presence, low
+ * with a module fitted. Ports 0 and 16 to 18 are enabled as the reference
+ * software has them.
+ */
+&sgpio2 {
+	status = "okay";
+	mscc,sgpio-ports = <0xf0070001>;
+	ngpios = <96>;
+};
+
+/ {
+	sfp_eth60: sfp-eth60 {
+		compatible = "sff,sfp";
+		tx-disable-gpios = <&sgpio2 28 GPIO_ACTIVE_LOW>;
+		mod-def0-gpios = <&sgpio2 60 GPIO_ACTIVE_LOW>;
+	};
+
+	sfp_eth61: sfp-eth61 {
+		compatible = "sff,sfp";
+		tx-disable-gpios = <&sgpio2 29 GPIO_ACTIVE_LOW>;
+		mod-def0-gpios = <&sgpio2 61 GPIO_ACTIVE_LOW>;
+	};
+
+	sfp_eth62: sfp-eth62 {
+		compatible = "sff,sfp";
+		tx-disable-gpios = <&sgpio2 30 GPIO_ACTIVE_LOW>;
+		mod-def0-gpios = <&sgpio2 62 GPIO_ACTIVE_LOW>;
+	};
+
+	sfp_eth63: sfp-eth63 {
+		compatible = "sff,sfp";
+		tx-disable-gpios = <&sgpio2 31 GPIO_ACTIVE_LOW>;
+		mod-def0-gpios = <&sgpio2 63 GPIO_ACTIVE_LOW>;
+	};
+};
+
 &switch {
 	status = "okay";
 	ethernet-ports {
@@ -44,6 +84,7 @@
 			label = "SFP0";
 			microchip,bandwidth = <25000>;
 			phys = <IF_SFI FA_SERDES_TYPE_25G 29>;
+			sfp = <&sfp_eth60>;
 		};
 
 		port61: port@61 {
@@ -51,6 +92,7 @@
 			label = "SFP1";
 			microchip,bandwidth = <25000>;
 			phys = <IF_SFI FA_SERDES_TYPE_25G 30>;
+			sfp = <&sfp_eth61>;
 		};
 
 		port62: port@62 {
@@ -58,6 +100,7 @@
 			label = "SFP2";
 			microchip,bandwidth = <25000>;
 			phys = <IF_SFI FA_SERDES_TYPE_25G 31>;
+			sfp = <&sfp_eth62>;
 		};
 
 		port63: port@63 {
@@ -65,6 +108,7 @@
 			label = "SFP3";
 			microchip,bandwidth = <25000>;
 			phys = <IF_SFI FA_SERDES_TYPE_25G 32>;
+			sfp = <&sfp_eth63>;
 		};
 	};
 };
