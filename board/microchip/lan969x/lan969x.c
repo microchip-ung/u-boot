@@ -125,7 +125,7 @@ int embedded_dtb_select(void)
 }
 #endif
 
-static int lan969x_ev23x71a_board_init(void)
+static void lan969x_ev23x71a_phy_reset(void)
 {
 	u32 val;
 
@@ -152,8 +152,6 @@ static int lan969x_ev23x71a_board_init(void)
 	val = in_le32(GCB_GPIO_OUT_SET1(LAN969X_GCB_BASE));
 	val |= BIT(62 - 32);
 	out_le32(GCB_GPIO_OUT_SET1(LAN969X_GCB_BASE), val);
-
-	return 0;
 }
 
 #define rmw_le32(a, m, v)				\
@@ -165,7 +163,7 @@ static int lan969x_ev23x71a_board_init(void)
 	out_le32(a, val);				\
 }
 
-static int lan969x_ev09p11a_board_init(void)
+static void lan969x_ev09p11a_board_init(void)
 {
 	int poll_cnt = 0;
 	u32 val;
@@ -237,6 +235,11 @@ static int lan969x_ev09p11a_board_init(void)
 	val = in_le32(GCB_GPIO_OE(LAN969X_GCB_BASE));
 	val &= ~BIT(9);
 	out_le32(GCB_GPIO_OE(LAN969X_GCB_BASE), val);
+}
+
+static void lan969x_ev09p11a_phy_reset(void)
+{
+	u32 val;
 
 	/* Release the reset of the PHYs, for the lan8870 PHYs.
 	 * For the lan8840 PHY, it gets out of reset when chip gets out
@@ -261,29 +264,35 @@ static int lan969x_ev09p11a_board_init(void)
 	val = in_le32(GCB_GPIO_OUT_SET(LAN969X_GCB_BASE));
 	val |= BIT(1);
 	out_le32(GCB_GPIO_OUT_SET(LAN969X_GCB_BASE), val);
+}
 
-	return 0;
+/* The boards' PHYs out of reset, at board_init and again at switch start */
+static void lan969x_phy_reset_release(void)
+{
+	if (gd->board_type == BOARD_TYPE_EV23X71A)
+		lan969x_ev23x71a_phy_reset();
+
+	if (gd->board_type == BOARD_TYPE_EV09P11A)
+		lan969x_ev09p11a_phy_reset();
 }
 
 int board_init(void)
 {
-	if (gd->board_type == BOARD_TYPE_EV23X71A)
-		return lan969x_ev23x71a_board_init();
-
 	if (gd->board_type == BOARD_TYPE_EV09P11A)
-		return lan969x_ev09p11a_board_init();
+		lan969x_ev09p11a_board_init();
+
+	lan969x_phy_reset_release();
 
 	return 0;
 }
 
 /*
- * The switch driver's hook at switch start, before it configures any port.
- * The driver used to call board_init() there, so repeat it, as before.
+ * The switch driver's hook at switch start, before it configures any port:
+ * the PHYs the ports reach, out of reset.
  */
-void sparx5_board_switch_init(void);
 void sparx5_board_switch_init(void)
 {
-	board_init();
+	lan969x_phy_reset_release();
 }
 
 int board_late_init(void)

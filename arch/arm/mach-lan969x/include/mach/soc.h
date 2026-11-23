@@ -28,6 +28,13 @@ phys_size_t tfa_get_sram_info(int ix, phys_addr_t *start);
 /* The board: whether it has DDR, true unless it says otherwise */
 bool lan969x_board_has_ddr(void);
 
+/*
+ * The board's setup the switch's ports need when the switch starts, such as
+ * PHYs to take out of reset. The switch driver calls it once its core is up
+ * and before it configures any port. Weak, and empty by default.
+ */
+void sparx5_board_switch_init(void);
+
 /* The on-chip OTP */
 void lan969x_otp_init(void);
 bool lan969x_otp_get_mac(u8 *mac);
