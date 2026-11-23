@@ -1925,6 +1925,45 @@ static void sparx5_ports_sfp_rate(struct sparx5_private *priv)
 		sparx5_cal_update(priv);
 }
 
+/*
+ * The ports without a PHY, an SFP cage on the SerDes say, at network start:
+ * configured as the PHY ports are, then given one shared wait for their links
+ * -- the partner has to acquire a signal that has only just appeared -- that
+ * ends as soon as every one of them is up, so a cabled port costs only the
+ * time its link takes and only an empty cage costs the full wait. Returns
+ * whether there was any such port.
+ */
+static bool sparx5_phyless_start(struct sparx5_private *priv)
+{
+	bool any = false, all_up;
+	ulong start;
+	int port;
+
+	for (port = 0; port < priv->data->num_ports; port++) {
+		if (!priv->ports[port].active || priv->ports[port].phy)
+			continue;
+		sparx5_port_init(priv, port);
+		any = true;
+	}
+	if (!any)
+		return false;
+
+	start = get_timer(0);
+	do {
+		all_up = true;
+		for (port = 0; port < priv->data->num_ports; port++)
+			if (priv->ports[port].active &&
+			    !priv->ports[port].phy &&
+			    !sparx5_port_has_link(priv, port, NULL))
+				all_up = false;
+		if (all_up)
+			break;
+		mdelay(10);
+	} while (get_timer(start) < SPX5_PHY_LINK_WAIT_MS);
+
+	return true;
+}
+
 static int sparx5_start(struct udevice *dev)
 {
 	const u8 mac[ETH_ALEN] = {0xff, 0xff, 0xff, 0xff, 0xff, 0xff};
@@ -2006,9 +2045,18 @@ static int sparx5_start(struct udevice *dev)
 		sparx5_port_init(priv, i);
 		if (!configured)
 			sparx5_port_host_relock(priv, i);
-
-		sparx5_port_print(priv, i);
 	}
+
+	if (sparx5_phyless_start(priv))
+		phy_ok = 1;
+
+	/*
+	 * Every port once all are configured, ports with a PHY and without
+	 * alike, in port order as "switch ports" lists them
+	 */
+	for (i = 0; i < priv->data->num_ports; i++)
+		if (priv->ports[i].active)
+			sparx5_port_print(priv, i);
 	priv->started = true;
 
 	return phy_ok ? 0 : ret_err;
@@ -2398,8 +2446,8 @@ int sparx5_parse_ports(const char *arg, int num_ports, u64 *mask)
 
 #if IS_ENABLED(CONFIG_CMD_SPARX5_DEBUG)
 /*
- * Change SFI ports' rates, and their LAN8044 channels' with them, now rather
- * than at the next network start. The calendar slot follows the rate, so it
+ * Change SFI ports' rates, and the LAN8044 channels' of those with one, now
+ * rather than at the next network start. The calendar slot follows the rate, so it
  * is rebuilt; each port's devices are stopped first so that the one the new
  * rate does not use is left down; and the once-per-boot setup of both ends is
  * marked undone and run again.
@@ -2431,8 +2479,8 @@ static int sparx5_ports_set_rate(struct sparx5_private *priv, u64 ports,
 			printf("Port %d: not a BaseR port\n", port);
 			return -EINVAL;
 		}
-		if (!sparx5_port_phy_is_lan8044(priv, port)) {
-			printf("Port %d: no LAN8044 PHY\n", port);
+		if (p->phy && !sparx5_port_phy_is_lan8044(priv, port)) {
+			printf("Port %d: PHY is not a LAN8044\n", port);
 			return -EINVAL;
 		}
 		if (speed == SPEED_25000 && !sparx5_port_is_25g(port)) {
@@ -2454,6 +2502,7 @@ static int sparx5_ports_set_rate(struct sparx5_private *priv, u64 ports,
 
 	for (port = 0; port < priv->data->num_ports; port++)
 		if (((ports | aneg) & BIT_ULL(port)) &&
+		    priv->ports[port].phy &&
 		    !sparx5_port_phy_setup(priv, port) &&
 		    (ports & BIT_ULL(port)))
 			ret = -EIO;
@@ -2462,7 +2511,9 @@ static int sparx5_ports_set_rate(struct sparx5_private *priv, u64 ports,
 	for (port = 0; port < priv->data->num_ports; port++) {
 		struct sparx5_phy_port *p = &priv->ports[port];
 
-		if (!((ports | aneg) & BIT_ULL(port)) || !p->phy_configured)
+		/* A port without a PHY has none to wait for */
+		if (!((ports | aneg) & BIT_ULL(port)) ||
+		    (p->phy && !p->phy_configured))
 			continue;
 		sparx5_port_init(priv, port);
 		if (!p->sfi_configured) {
@@ -2479,6 +2530,7 @@ static int sparx5_ports_set_rate(struct sparx5_private *priv, u64 ports,
 
 	for (port = 0; port < priv->data->num_ports; port++)
 		if (((ports | aneg) & BIT_ULL(port)) &&
+		    priv->ports[port].phy &&
 		    priv->ports[port].sfi_configured)
 			phy_startup(priv->ports[port].phy);
 
@@ -2530,7 +2582,9 @@ U_BOOT_CMD(sparx5_rate, 3, 0, do_sparx5_rate,
 	   "    the 10G/25G device above), SerDes, calendar slot and host FEC,\n"
 	   "    and the LAN8044 channel. Every PHY in the list is configured\n"
 	   "    before any switch port, with one shared link wait, so change\n"
-	   "    all the ports of a LAN8044 package together.\n"
+	   "    all the ports of a LAN8044 package together. A port without\n"
+	   "    a PHY, an SFP cage on the SerDes, has only the Sparx5 end;\n"
+	   "    its FEC is the one on the line.\n"
 	   "    Host FEC, line media and line FEC take the new rate's\n"
 	   "    defaults, as the probe would have given them: clause 74 on the\n"
 	   "    host and RS-FEC on the line at 25G, none below; the line media\n"
