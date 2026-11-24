@@ -104,7 +104,8 @@ A devicetree, ``arch/arm/dts/<board>.dts``
       ``label``, the port's name in the ``switch`` command's output, such as
       its front-panel name) and the PHYs on the
       ``mdioN`` buses they sit on. ``mscc,sparx5_edsx.dtsi`` describes the
-      port properties.
+      port properties. An SFP cage wired straight to the SerDes has no PHY
+      (`SFP cages without a PHY`_).
 
 A defconfig, ``configs/<board>_defconfig``
     Setting ``CONFIG_ARCH_SPARX5``, ``CONFIG_TARGET_MYBOARD``,
@@ -134,6 +135,80 @@ Its devicetree describes those parts of the EDS-X evaluation system (its DDR3,
 its NOR, and its copper management port), so its image runs on an EDS-X. Copy the
 four places above under a name of one's own and change the devicetree to
 describe the board.
+
+SFP cages without a PHY
+-----------------------
+
+An SFP cage can sit straight on one of the Sparx5's SerDes, with no PHY
+between, as the PCB135's four SFP28 cages do on the 25G SerDes 29 to 32
+(chip ports 60 to 63). The network can then run over the cage: the port reads
+its link from the switch's own PCS, and its rate from the module.
+
+The port's node has no ``phy-handle``. It gives:
+
+- ``phys = <IF_SFI FA_SERDES_TYPE_25G n>`` (or ``FA_SERDES_TYPE_10G``) for a
+  BaseR port on SerDes *n*;
+- ``microchip,bandwidth``, the highest rate the port runs and the one the
+  switch's calendar is laid out for;
+- optionally ``microchip,host-fec``: ``"kr"`` for clause 74, which is the
+  default at 25G, or ``"none"``, the default at 10G. On a port without a PHY
+  it is the FEC on the line, which the link partner must run too;
+- ``sfp``, a phandle to an ``sff,sfp`` node, as Linux describes a cage, with
+  any of:
+
+  - ``tx-disable-gpios``: the module's transmitter disable, held asserted
+    until the network start brings the port up;
+  - ``mod-def0-gpios``: the module's presence;
+  - ``i2c-bus``: the I2C bus to the module's ID EEPROM.
+
+From ``mscc,sparx5_pcb135.dtsi``, where the cage signals are on the third
+serial GPIO controller, three bits per port, and each cage has a channel of
+an I2C mux::
+
+    sfp_eth60: sfp-eth60 {
+            compatible = "sff,sfp";
+            i2c-bus = <&i2c_sfp1>;
+            tx-disable-gpios = <&sgpio2 28 GPIO_ACTIVE_LOW>;
+            mod-def0-gpios = <&sgpio2 60 GPIO_ACTIVE_LOW>;
+    };
+
+    port60: port@60 {
+            reg = <60>;
+            label = "SFP0";
+            microchip,bandwidth = <25000>;
+            phys = <IF_SFI FA_SERDES_TYPE_25G 29>;
+            sfp = <&sfp_eth60>;
+    };
+
+A serial GPIO pin is *bit* × 32 + *port*, so bit 1 of port 28 is pin 60. The
+cages' I2C mux there is ``i2c-mux-pinctrl``: the controller's clock goes out
+on one pin per cage, the pin's ``twi_scl_m`` function with ``output-high``
+selecting its cage.
+
+The drivers are ``CONFIG_MSCC_SGPIO`` for the serial GPIO controller, and
+``CONFIG_DM_I2C``, ``CONFIG_SYS_I2C_DW``, ``CONFIG_I2C_MUX`` and
+``CONFIG_I2C_MUX_PINCTRL`` (or ``CONFIG_I2C_MUX_GPIO`` for a GPIO mux) for the
+module's EEPROM.
+
+At the first network start, each such port with a module:
+
+- runs at the module's rate where that is below ``microchip,bandwidth``, from
+  the nominal rate in its ID EEPROM: a 1G module in a 25G cage runs at 1G;
+- at 10G and 25G, takes the SerDes preset for the module: SR for an optical
+  module, DAC for a direct-attach cable.
+
+Then every port without a PHY has its module's transmitter turned on and is
+configured, and all are given one shared wait for their links, which ends as
+soon as all are up. The rate and preset are read once per boot; ``sparx5_rate``
+and ``sparx5_fec`` change them by hand until reboot.
+
+A gigabit port, a BaseR port run at 1G included, runs 1000BASE-X without
+negotiation; it is up when the gigabit PCS is in sync and has the link. A
+10G or 25G port is up when its transmit monitor sees only idles.
+
+``i2c reset``, on the controller's bus (``i2c dev 0``), clocks free a device
+that holds the I2C data line low, from the ``gpio`` pin state and ``gpios``
+the controller's node gives for that.
 
 Building each board from one tree
 ---------------------------------
@@ -211,6 +286,16 @@ label and chip port::
                     PHY: host link down
     NPI        64  Up     1G SGMII                                                  Vitesse VSC8221 @28
 
+On the PCB135, whose cages have no PHY (`SFP cages without a PHY`_), with a
+DAC in SFP0, 1G modules in SFP1 and SFP2, and SFP3 empty::
+
+    => switch 60-63
+    Label    Port  Link  Rate Intf   FEC         Host        Line        Media       PHY
+    SFP0       60  Up    25G SFI    cl74                                dac         SFP
+    SFP1       61  Up     1G SFI                                                    SFP
+    SFP2       62  Up     1G SFI                                                    SFP
+    SFP3       63  Down  25G SFI    cl74                                            SFP (empty)
+
 =============  ================================================================
 Column         Meaning
 =============  ================================================================
@@ -220,10 +305,12 @@ Column         Meaning
                as the PHY reports it, another PHY's link bit, and for a port
                without a PHY what the switch end reads
 ``Rate``       the rate the port runs
-``Intf``       its interface to the PHY: ``SGMII``, ``SFI`` (BaseR) and so on
+``Intf``       its interface to the PHY, or to the module for a cage without
+               one: ``SGMII``, ``SFI`` (BaseR) and so on
 ``FEC``        for a LAN8044, the FEC each side runs, line then host, as read
                back from the PHY: ``rs`` RS-FEC, ``cl74`` clause 74, ``-``
-               none
+               none. For a cage without a PHY, the one FEC it runs on its
+               line, at 10G and 25G
 ``Host``       for a LAN8044, how its host link came up: ``host:fixed``
                forced, ``host:an`` negotiated, ``host:an+tr`` negotiated and
                trained, ``host:fixed!`` forced after a negotiation that did
@@ -231,9 +318,12 @@ Column         Meaning
 ``Line``       the same for its line side, where the cage holds a DAC; blank
                where the line cannot negotiate
 ``Media``      for a LAN8044, the line equaliser preset; a ``*`` marks one set
-               in the devicetree rather than taken from the module
+               in the devicetree rather than taken from the module. For a
+               cage without a PHY, at 10G and 25G, the SerDes preset taken
+               from the module: ``sr`` or ``dac``
 ``PHY``        the PHY and its address on its MIIM bus; ``, 1000BASE-T``
-               follows for a copper SFP
+               follows for a copper SFP. For a cage without a PHY that can
+               tell whether it holds a module, ``SFP``, or ``SFP (empty)``
 =============  ================================================================
 
 Before the first network start the ports are not configured yet, and each
