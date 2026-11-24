@@ -80,6 +80,14 @@ struct sparx5_phy_port {
 	 */
 	struct gpio_desc sfp_tx_disable;
 	struct gpio_desc sfp_present;
+	/*
+	 * The I2C bus to the module's ID EEPROM, from the same node, and the
+	 * SerDes preset the module takes at 10G and 25G, read from it at the
+	 * first network start: PHY_MEDIA_DEFAULT until then, or for a module
+	 * not recognised.
+	 */
+	ofnode sfp_i2c;
+	enum phy_media sfp_media;
 	bool phy_configured;
 	/*
 	 * The line preset the PHY was configured with, and whether it is the

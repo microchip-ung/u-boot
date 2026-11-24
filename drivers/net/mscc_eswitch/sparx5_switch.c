@@ -14,11 +14,13 @@
 #include <dm/of_addr.h>
 #include <dm/of_extra.h>
 #include <fdt_support.h>
+#include <i2c.h>
 #include <linux/io.h>
 #include <linux/ioport.h>
 #include <malloc.h>
 #include <miiphy.h>
 #include <net.h>
+#include <sfp_id.h>
 #include <wait_bit.h>
 #include <command.h>
 /* The board hooks; this driver also serves LAN969x, which has no such header */
@@ -1339,8 +1341,11 @@ static void sparx5_port_init(struct sparx5_private *priv, int port)
 		 * mode, which takes any speed, and the mode change then picks
 		 * the BaseR preset for the rate.
 		 */
+		/* A cage on the SerDes takes its module's preset */
 		if (sparx5_serdes_set_media(priv->ports[port].serdes_phy,
-					    PHY_MEDIA_DEFAULT) ||
+					    priv->ports[port].phy ?
+					    PHY_MEDIA_DEFAULT :
+					    priv->ports[port].sfp_media) ||
 		    sparx5_serdes_set_speed(priv->ports[port].serdes_phy,
 					    priv->ports[port].bandwidth) ||
 		    sparx5_serdes_set_mode(priv->ports[port].serdes_phy,
@@ -1807,6 +1812,11 @@ void sparx5_port_print_state(struct sparx5_private *priv, int port, bool live)
 		snprintf(media, sizeof(media), "%s%s",
 			 sparx5_phy_media_names[p->phy_line_media],
 			 p->phy_line_media_dt ? "*" : "");
+	/* The SerDes preset a cage on the SerDes runs, at 10G or 25G */
+	else if (!p->phy && p->sfp_media != PHY_MEDIA_DEFAULT &&
+		 p->bandwidth != SPEED_1000)
+		snprintf(media, sizeof(media), "%s",
+			 p->sfp_media == PHY_MEDIA_SR ? "sr" : "dac");
 
 	printf("%-5s %3s %-6s %-11s",
 	       (live ? sparx5_port_link_now(priv, port) :
@@ -1896,11 +1906,50 @@ bool sparx5_port_link_now(struct sparx5_private *priv, int port)
 }
 
 /*
- * Run each LAN8044 port at the rate of the module in its cage where that is
- * below the devicetree's: a 1G optic or copper SFP in a 25G port cannot link
- * at 25G, and the link partner picks its rate from the module the same way.
- * The devicetree's rate stays the ceiling, since the calendar is laid out for
- * it, and stays in force for an empty cage or a module that gives no rate.
+ * The module in a cage on the SerDes, from its ID EEPROM over the cage's I2C
+ * bus: its rate, returned as malibu25_sfp_rate() does, and the SerDes preset
+ * for it, kept in the port. An optical module takes the SR preset and a
+ * direct-attach cable the DAC one, as Linux chooses them; anything else
+ * keeps the default.
+ */
+static int sparx5_port_sfp_rate(struct sparx5_phy_port *p)
+{
+	struct udevice *bus, *chip;
+	u8 id[SFP_ID_LEN];
+	int ret;
+
+	/* Without driver-model I2C, the cage keeps the devicetree's rate */
+	if (!IS_ENABLED(CONFIG_DM_I2C) || !ofnode_valid(p->sfp_i2c))
+		return -ENOENT;
+	if (dm_gpio_is_valid(&p->sfp_present) &&
+	    dm_gpio_get_value(&p->sfp_present) <= 0)
+		return -ENODEV;
+
+	ret = uclass_get_device_by_ofnode(UCLASS_I2C, p->sfp_i2c, &bus);
+	if (!ret)
+		ret = i2c_get_chip(bus, SFP_ID_I2C_ADDR, 1, &chip);
+	if (!ret)
+		ret = dm_i2c_read(chip, 0, id, sizeof(id));
+	if (ret)
+		return ret;
+	if (!sfp_id_valid(id))
+		return -EIO;
+
+	if (sfp_id_is_dac(id, true))
+		p->sfp_media = PHY_MEDIA_DAC;
+	else if (sfp_id_is_optical(id, true))
+		p->sfp_media = PHY_MEDIA_SR;
+
+	return sfp_id_rate(id);
+}
+
+/*
+ * Run each SFP port, a LAN8044's or a cage on the SerDes, at the rate of the
+ * module in its cage where that is below the devicetree's: a 1G optic or
+ * copper SFP in a 25G port cannot link at 25G, and the link partner picks
+ * its rate from the module the same way. The devicetree's rate stays the
+ * ceiling, since the calendar is laid out for it, and stays in force for an
+ * empty cage or a module that gives no rate.
  *
  * Once per port and boot, at the first network start, with the PHY's other
  * once-per-boot setup; a rate set with sparx5_rate before or since wins.
@@ -1913,11 +1962,22 @@ static void sparx5_ports_sfp_rate(struct sparx5_private *priv)
 	for (port = 0; port < priv->data->num_ports; port++) {
 		struct sparx5_phy_port *p = &priv->ports[port];
 
-		if (p->sfp_rate_done || !p->active || p->mac_type != IF_SFI ||
-		    !sparx5_port_phy_is_lan8044(priv, port))
+		if (p->sfp_rate_done || !p->active || p->mac_type != IF_SFI)
 			continue;
+		if (sparx5_port_phy_is_lan8044(priv, port)) {
+			rate = malibu25_sfp_rate(p->phy);
+		} else if (!p->phy) {
+			rate = sparx5_port_sfp_rate(p);
+			/*
+			 * The probe configured the port before its module was
+			 * read: have the start configure it again, with the
+			 * module's preset, at whatever rate it runs
+			 */
+			p->sfi_configured = false;
+		} else {
+			continue;
+		}
 		p->sfp_rate_done = true;
-		rate = malibu25_sfp_rate(p->phy);
 		if (rate < 0 || rate >= p->bandwidth)
 			continue;
 		printf("Port %d: module runs %u Mb/s, not %u\n", port, rate,
@@ -3847,11 +3907,12 @@ U_BOOT_CMD(sparx5_txtest, 6, 0, do_sparx5_txtest,
 /*
  * An SFP cage straight on the SerDes, from the port's "sfp" node as Linux
  * has it: the transmitter disable, held asserted until the port is brought
- * up at network start, and the module's presence. Both are optional.
+ * up at network start, the module's presence, and the I2C bus to its ID
+ * EEPROM. All are optional.
  */
 static void sparx5_port_sfp_parse(struct sparx5_phy_port *p, ofnode node)
 {
-	struct ofnode_phandle_args args;
+	struct ofnode_phandle_args args, bus;
 
 	if (ofnode_parse_phandle_with_args(node, "sfp", NULL, 0, 0, &args))
 		return;
@@ -3860,6 +3921,9 @@ static void sparx5_port_sfp_parse(struct sparx5_phy_port *p, ofnode node)
 				   GPIOD_IS_OUT | GPIOD_IS_OUT_ACTIVE);
 	gpio_request_by_name_nodev(args.node, "mod-def0-gpios", 0,
 				   &p->sfp_present, GPIOD_IS_IN);
+	if (!ofnode_parse_phandle_with_args(args.node, "i2c-bus", NULL, 0, 0,
+					    &bus))
+		p->sfp_i2c = bus.node;
 }
 
 static int sparx5_probe(struct udevice *dev)
