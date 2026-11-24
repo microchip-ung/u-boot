@@ -113,6 +113,12 @@ config PHY_GIGE
 	  configuring GbE PHYs (affects the inner workings of some
 	  commands and miiphyutil.c).
 
+config SFP_ID
+	bool
+	help
+	  Helpers that tell what an SFP module is, its rate and kind, from
+	  its SFF-8472 ID EEPROM. Selected by the drivers that read one.
+
 config AG7XXX
 	bool "Atheros AG7xxx Ethernet MAC support"
 	depends on ARCH_ATH79
