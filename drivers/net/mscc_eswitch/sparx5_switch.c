@@ -1807,6 +1807,10 @@ void sparx5_port_print_state(struct sparx5_private *priv, int port, bool live)
 			 info.host_fec ? malibu25_fec_name(info.host_fec) : "-");
 	else
 		m25 = false;
+	/* A cage on the SerDes has one FEC, its line's, at 10G and 25G */
+	if (!p->phy && p->mac_type == IF_SFI && p->bandwidth != SPEED_1000)
+		snprintf(fec, sizeof(fec), "%s",
+			 p->host_fec == SPX5_FEC_KR ? "cl74" : "-");
 	/* The line preset in force, a devicetree's marked with a '*' */
 	if (m25 && p->phy_configured)
 		snprintf(media, sizeof(media), "%s%s",
@@ -2412,21 +2416,34 @@ static int do_sparx5_fec(struct cmd_tbl *cmdtp, int flag, int argc,
 	sparx5_port_fec_set(priv, port, code);
 	priv->ports[port].host_fec = code;
 
-	printf("sparx5_fec: port %d host side set to %s\n", port,
+	printf("sparx5_fec: port %d %sset to %s\n", port,
+	       priv->ports[port].phy ? "host side " : "",
 	       code == SPX5_FEC_KR ? "clause 74 KR-FEC" : "no FEC");
 
 	return CMD_RET_SUCCESS;
 }
 
+/* Where the LAN8044's commands are built, the one that shows the PHY's side */
+#if IS_ENABLED(CONFIG_CMD_MALIBU_PROBE)
+#define SPX5_HELP_MALIBU_STATUS \
+	"    For a LAN8044 port, malibu_status reports the PHY's.\n"
+#else
+#define SPX5_HELP_MALIBU_STATUS ""
+#endif
+
 U_BOOT_CMD(sparx5_fec, 3, 0, do_sparx5_fec,
-	   "set a BaseR port's host-side FEC",
+	   "set a BaseR port's FEC, a LAN8044 port's host side",
 	   "<chip-port> <none|kr>\n"
 	   "    kr is clause 74, at 10G or 25G.\n"
-	   "    The host side is the internal link to the PHY, and both of its\n"
-	   "    ends must run the same code -- so this is only half of the\n"
-	   "    configuration, the PHY's own host side being the other half.\n"
+	   "    For a port with a LAN8044, this is its host side, the internal\n"
+	   "    link to the PHY, and both of its ends must run the same code --\n"
+	   "    so this is only half of the configuration, the PHY's own host\n"
+	   "    side being the other half. For a port without a PHY, an SFP\n"
+	   "    cage on the SerDes, it is the line's FEC, which the link\n"
+	   "    partner must run too.\n"
 	   "    Read the result with sparx5_pcs, which reports the switch's\n"
-	   "    codeword alignment, and with malibu_status for the PHY's.\n"
+	   "    codeword alignment.\n"
+	   SPX5_HELP_MALIBU_STATUS
 	   "    The setting also sticks for the next port init, so an eth\n"
 	   "    start does not undo it; sparx5_rate replaces it with the new\n"
 	   "    rate's default.\n");
@@ -2631,7 +2648,8 @@ static int do_sparx5_rate(struct cmd_tbl *cmdtp, int flag, int argc,
 
 	for (port = 0; port < priv->data->num_ports; port++)
 		if (ports & BIT_ULL(port))
-			printf("Port %d: %u Mb/s, host FEC %s, %s\n", port, speed,
+			printf("Port %d: %u Mb/s, %sFEC %s, %s\n", port, speed,
+			       priv->ports[port].phy ? "host " : "",
 			       priv->ports[port].host_fec == SPX5_FEC_KR ?
 			       "clause 74" : "none",
 			       sparx5_port_has_link(priv, port, NULL) ?
@@ -2641,24 +2659,23 @@ static int do_sparx5_rate(struct cmd_tbl *cmdtp, int flag, int argc,
 }
 
 U_BOOT_CMD(sparx5_rate, 3, 0, do_sparx5_rate,
-	   "change BaseR ports' rate, with their LAN8044 channels",
+	   "change BaseR ports' rate, and a LAN8044 port's PHY with it",
 	   "<chip-ports> <1000|10000|25000>\n"
 	   "    <chip-ports> is one port, a range or a list: 56, 56-59,\n"
-	   "    56,58,60-63. Reconfigures both ends of the host link and the\n"
-	   "    PHY's line side now: the Sparx5 device and PCS (DEV2G5 at 1G,\n"
-	   "    the 10G/25G device above), SerDes, calendar slot and host FEC,\n"
-	   "    and the LAN8044 channel. Every PHY in the list is configured\n"
-	   "    before any switch port, with one shared link wait, so change\n"
-	   "    all the ports of a LAN8044 package together. A port without\n"
-	   "    a PHY, an SFP cage on the SerDes, has only the Sparx5 end;\n"
-	   "    its FEC is the one on the line.\n"
-	   "    Host FEC, line media and line FEC take the new rate's\n"
-	   "    defaults, as the probe would have given them: clause 74 on the\n"
-	   "    host and RS-FEC on the line at 25G, none below; the line media\n"
-	   "    is the module's, for the new rate. Back at the devicetree's\n"
-	   "    rate, its settings return. The link partner must be set to\n"
-	   "    the same rate. Lasts until reboot, which restores the\n"
-	   "    devicetree's rate.\n");
+	   "    56,58,60-63. Reconfigures the ports now: the Sparx5 device and\n"
+	   "    PCS (DEV2G5 at 1G, the 10G/25G device above), SerDes, calendar\n"
+	   "    slot and FEC, and for a port with a LAN8044 both sides of its\n"
+	   "    PHY channel. Every PHY in the list is configured before any\n"
+	   "    switch port, with one shared link wait, so change all the\n"
+	   "    ports of a LAN8044 package together.\n"
+	   "    The settings take the new rate's defaults, as the probe would\n"
+	   "    have given them. The FEC is clause 74 at 25G and none below:\n"
+	   "    a LAN8044 port's host side's, whose line takes RS-FEC at 25G\n"
+	   "    and the module's media for the new rate; a port without a\n"
+	   "    PHY, an SFP cage on the SerDes, runs it on its line. Back at\n"
+	   "    the devicetree's rate, its settings return. The link partner\n"
+	   "    must be set to the same rate. Lasts until reboot, which\n"
+	   "    restores the devicetree's rate.\n");
 #endif /* CONFIG_CMD_SPARX5_DEBUG */
 
 /* Bounded wait for both ends of a host link to finish negotiating */
@@ -3645,7 +3662,7 @@ static int do_sparx5_aneg(struct cmd_tbl *cmdtp, int flag, int argc,
 }
 
 U_BOOT_CMD(sparx5_aneg, 3, 0, do_sparx5_aneg,
-	   "negotiate or show a 10G/25G port's host link and line",
+	   "negotiate or show a 10G/25G LAN8044 port's host link and line",
 	   "<chip-ports> [status|on|off|train|no-training|no-training-nofec|line|line-off]\n"
 	   "    <chip-ports> as sparx5_rate.\n"
 	   "    The host link between a 10G or 25G port and its LAN8044\n"
@@ -4057,7 +4074,10 @@ static int sparx5_probe(struct udevice *dev)
 		/*
 		 * The host side's FEC, for a BaseR port. Both ends of the
 		 * internal link have to run the same code, and the PHY's side
-		 * is configured separately.
+		 * is configured separately. A port without a PHY, an SFP cage
+		 * on the SerDes, runs it on the line instead, with the same
+		 * defaults and the same property, and its link partner has to
+		 * match it.
 		 *
 		 * Clause 74 by default at 25G, which is what the mode matrix
 		 * specifies for the host side and what clause-73 negotiation
