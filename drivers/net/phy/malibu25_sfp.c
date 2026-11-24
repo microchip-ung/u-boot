@@ -15,6 +15,7 @@
 
 #include <errno.h>
 #include <phy.h>
+#include <sfp_id.h>
 #include <time.h>
 #include <linux/bitfield.h>
 #include <linux/bitops.h>
@@ -62,30 +63,6 @@
 
 #define M25S_LINE_SLICE_MISC_RESET	0x8105
 #define M25S_TWI_HOST_RST		BIT(0)
-
-/*
- * SFF-8472 ID EEPROM, base page: the bytes that say what a module is. Code
- * values for the connector and the extended compliance are SFF-8024's.
- */
-#define M25S_EEPROM_CONNECTOR		2
-#define M25S_CONNECTOR_COPPER_PIGTAIL	0x21
-#define M25S_EEPROM_10G_COMPLIANCE	3
-#define M25S_10GBASE_SR_LR_LRM_ER	GENMASK(7, 4)
-#define M25S_EEPROM_ETH_COMPLIANCE	6
-#define M25S_ETH_1000BASE_T		BIT(3)
-#define M25S_EEPROM_CABLE_TECH		8
-#define M25S_CABLE_PASSIVE		BIT(2)
-#define M25S_CABLE_ACTIVE		BIT(3)
-#define M25S_EEPROM_NOMINAL_RATE	12	/* 100 MBd, 0xff = above 25.4 GBd */
-#define M25S_RATE_25G			250
-#define M25S_RATE_10G			100
-#define M25S_EEPROM_COPPER_LENGTH	18	/* metres, 0 = unspecified */
-#define M25S_EEPROM_EXT_COMPLIANCE	36
-#define M25S_EXT_25GBASE_SR		0x02
-#define M25S_EXT_25GBASE_LR		0x03
-#define M25S_EXT_25GBASE_ER		0x04
-#define M25S_EXT_25GBASE_CR_S		0x0c
-#define M25S_EXT_25GBASE_CR		0x0d
 
 static int m25s_channel(struct phy_device *phydev)
 {
@@ -327,9 +304,8 @@ int malibu25_sfp_read(struct phy_device *phydev, u8 dev, u8 off, u8 *buf,
 int malibu25_sfp_media(struct phy_device *phydev, int speed)
 {
 	struct malibu25_sfp_status st;
-	u8 id[M25S_EEPROM_EXT_COMPLIANCE + 1];
+	u8 id[SFP_ID_LEN];
 	bool is25g = speed == SPEED_25000;
-	u8 ext;
 	int ret;
 
 	ret = malibu25_sfp_status(phydev, &st);
@@ -341,29 +317,21 @@ int malibu25_sfp_media(struct phy_device *phydev, int speed)
 	ret = malibu25_sfp_read(phydev, MALIBU25_SFP_EEPROM, 0, id, sizeof(id));
 	if (ret < 0)
 		return ret;
-	/* An unanswered read returns all ones, which no module reports */
-	if (id[M25S_EEPROM_CONNECTOR] == 0xff)
+	if (!sfp_id_valid(id))
 		return -EIO;
 
 	if (speed == SPEED_1000)
-		return id[M25S_EEPROM_ETH_COMPLIANCE] & M25S_ETH_1000BASE_T ?
+		return sfp_id_is_1000base_t(id) ?
 		       MALIBU25_MEDIA_1000BASE_T : MALIBU25_MEDIA_SR;
 
-	ext = id[M25S_EEPROM_EXT_COMPLIANCE];
-	if (id[M25S_EEPROM_CONNECTOR] == M25S_CONNECTOR_COPPER_PIGTAIL ||
-	    id[M25S_EEPROM_CABLE_TECH] & (M25S_CABLE_PASSIVE | M25S_CABLE_ACTIVE) ||
-	    (is25g && (ext == M25S_EXT_25GBASE_CR_S ||
-		       ext == M25S_EXT_25GBASE_CR))) {
+	if (sfp_id_is_dac(id, is25g)) {
 		if (!is25g)
 			return MALIBU25_MEDIA_DAC;
-		return id[M25S_EEPROM_COPPER_LENGTH] == 1 ?
+		return id[SFP_ID_COPPER_LENGTH] == 1 ?
 		       MALIBU25_MEDIA_25G_DAC1M : MALIBU25_MEDIA_25G_DAC2M;
 	}
 
-	if (is25g && (ext == M25S_EXT_25GBASE_SR || ext == M25S_EXT_25GBASE_LR ||
-		      ext == M25S_EXT_25GBASE_ER))
-		return MALIBU25_MEDIA_25G_SR;
-	if (id[M25S_EEPROM_10G_COMPLIANCE] & M25S_10GBASE_SR_LR_LRM_ER)
+	if (sfp_id_is_optical(id, is25g))
 		return is25g ? MALIBU25_MEDIA_25G_SR : MALIBU25_MEDIA_SR;
 
 	return -ENOENT;
@@ -382,8 +350,7 @@ int malibu25_sfp_media(struct phy_device *phydev, int speed)
 int malibu25_sfp_rate(struct phy_device *phydev)
 {
 	struct malibu25_sfp_status st;
-	u8 id[M25S_EEPROM_NOMINAL_RATE + 1];
-	u8 rate;
+	u8 id[SFP_ID_NOMINAL_RATE + 1];
 	int ret;
 
 	ret = malibu25_sfp_status(phydev, &st);
@@ -395,18 +362,10 @@ int malibu25_sfp_rate(struct phy_device *phydev)
 	ret = malibu25_sfp_read(phydev, MALIBU25_SFP_EEPROM, 0, id, sizeof(id));
 	if (ret < 0)
 		return ret;
-	/* An unanswered read returns all ones, which no module reports */
-	if (id[M25S_EEPROM_CONNECTOR] == 0xff)
+	if (!sfp_id_valid(id))
 		return -EIO;
 
-	rate = id[M25S_EEPROM_NOMINAL_RATE];
-	if (!rate)
-		return -ENOENT;
-	if (rate >= M25S_RATE_25G)
-		return SPEED_25000;
-	if (rate >= M25S_RATE_10G)
-		return SPEED_10000;
-	return SPEED_1000;
+	return sfp_id_rate(id);
 }
 
 /*
