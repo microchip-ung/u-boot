@@ -252,6 +252,7 @@ driver.
 
     switch [ports] [-d] [<ports>]     each port's state (the default)
     switch map [<ports>]              how each port is wired
+    switch sfp [<ports>]              each SFP cage and its module
 
 ``<ports>`` is a chip port, a range or a list, as in ``59``, ``56-59`` or
 ``56,58,60-63``; without it every port in the devicetree is shown. Options
@@ -380,3 +381,34 @@ Column             Meaning
 ``Negotiation``    for a LAN8044, whether its host and line links are to
                    negotiate (``microchip,host-aneg``, ``microchip,line-aneg``)
 =================  ============================================================
+
+switch sfp
+~~~~~~~~~~
+
+Each SFP cage, a LAN8044's or one on the SerDes without a PHY
+(`SFP cages without a PHY`_): its signals, then what the module's ID EEPROM
+says it is. Without ``<ports>`` every port with a cage is shown; a port asked
+for by number that has none reads ``no SFP cage``::
+
+    => switch sfp 59,60
+    Label    Port  Cage
+    S1-SFP0    59  module present, transmitter on, tx_fault 0, rx_los 0
+      id 0x03  connector 0x21  rate 25500 Mb/s  copper length 2 m
+      compliance 00 00 00 00 00 04 00 00  ext 0x0d
+      module   direct-attach cable, runs 25G
+      vendor   "FS"
+      part     "S28-PC02"
+      rev      "A"
+      serial   "F2032660188-1"
+    S2-SFP3    60  cage empty, transmitter on, tx_fault 1, rx_los 1
+
+A LAN8044's cage is read through the PHY, its presence, transmitter
+disable, transmitter fault and loss-of-signal pins and its module over the
+PHY's I2C bridge, as ``malibu_sfp`` reads it. A cage on the SerDes shows
+the signals its ``sff,sfp`` node gives, presence and the transmitter, and
+reads its module over its ``i2c-bus``.
+
+The module lines are its SFF-8472 code bytes and names, and on the
+``module`` line what it is, with the rate the port would run it at: a
+direct-attach cable or an optical module at 10G and 25G, or the 1000BASE
+kind of a 1G module.
