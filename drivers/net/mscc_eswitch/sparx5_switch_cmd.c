@@ -9,6 +9,7 @@
 #include <phy.h>
 #include <linux/kernel.h>
 #include <linux/string.h>
+#include <sfp_id.h>
 #include <dt-bindings/mscc/sparx5_data.h>
 
 #include "sparx5_switch.h"
@@ -256,9 +257,123 @@ static int do_switch_map(struct cmd_tbl *cmdtp, int flag, int argc,
 	return CMD_RET_SUCCESS;
 }
 
+/* The module, from its ID EEPROM @id, or why that could not be read (@ret) */
+static void switch_sfp_id(int ret, const u8 *id)
+{
+	if (!ret)
+		sfp_id_print(id);
+	else if (ret == -ENOENT)
+		printf("  no I2C bus to the module's EEPROM\n");
+	else
+		printf("  EEPROM read failed (%d)\n", ret);
+}
+
+/*
+ * A LAN8044 port's cage, through the PHY: its status pins, then the module,
+ * read over the PHY's I2C bridge.
+ */
+static void switch_sfp_lan8044(struct sparx5_private *priv, int port)
+{
+	struct phy_device *phy = priv->ports[port].phy;
+	struct malibu25_sfp_status st;
+	u8 id[SFP_ID_INFO_LEN];
+	int ret;
+
+	switch_port_col(priv, port);
+	ret = malibu25_sfp_status(phy, &st);
+	if (ret < 0) {
+		printf("status not readable (%d)\n", ret);
+		return;
+	}
+	printf("%s, transmitter %s, tx_fault %d, rx_los %d\n",
+	       st.present ? "module present" : "cage empty",
+	       st.tx_disable ? "off" : "on", st.tx_fault, st.rx_los);
+	if (!st.present)
+		return;
+
+	ret = malibu25_sfp_read(phy, MALIBU25_SFP_EEPROM, 0, id, sizeof(id));
+	switch_sfp_id(ret < 0 ? ret : 0, id);
+}
+
+/*
+ * A cage on the SerDes: the signals its "sfp" node gives, presence and the
+ * transmitter disable, then the module, read over the cage's I2C bus.
+ */
+static void switch_sfp_serdes(struct sparx5_private *priv, int port)
+{
+	struct sparx5_phy_port *p = &priv->ports[port];
+	bool known = dm_gpio_is_valid(&p->sfp_present);
+	bool present = known && dm_gpio_get_value(&p->sfp_present) > 0;
+	u8 id[SFP_ID_INFO_LEN];
+
+	switch_port_col(priv, port);
+	printf("%s", !known ? "presence not wired" :
+	       present ? "module present" : "cage empty");
+	if (dm_gpio_is_valid(&p->sfp_tx_disable))
+		printf(", transmitter %s",
+		       dm_gpio_get_value(&p->sfp_tx_disable) > 0 ? "off" : "on");
+	printf("\n");
+	if (known && !present)
+		return;
+
+	switch_sfp_id(sparx5_port_sfp_id(p, id, sizeof(id)), id);
+}
+
+/* The port has an SFP cage: a LAN8044's, or one on the SerDes with an sfp node */
+static bool switch_has_cage(struct sparx5_private *priv, int port)
+{
+	struct sparx5_phy_port *p = &priv->ports[port];
+
+	if (IS_ENABLED(CONFIG_PHY_MICROCHIP_LAN80XX) &&
+	    sparx5_port_phy_is_lan8044(priv, port))
+		return true;
+
+	return !p->phy && (dm_gpio_is_valid(&p->sfp_present) ||
+			   dm_gpio_is_valid(&p->sfp_tx_disable) ||
+			   ofnode_valid(p->sfp_i2c));
+}
+
+static int do_switch_sfp(struct cmd_tbl *cmdtp, int flag, int argc,
+			 char *const argv[])
+{
+	struct sparx5_private *priv = switch_priv();
+	bool listed = argc > 1;
+	u64 ports;
+	int port;
+
+	if (!priv)
+		return CMD_RET_FAILURE;
+	if (argc > 2)
+		return CMD_RET_USAGE;
+	if (switch_ports_arg(priv, argc, argv, &ports))
+		return CMD_RET_USAGE;
+
+	printf("%-8s %4s  %s\n", "Label", "Port", "Cage");
+	for (port = 0; port < priv->data->num_ports; port++) {
+		if (!(ports & BIT_ULL(port)) || !priv->ports[port].active)
+			continue;
+		if (!switch_has_cage(priv, port)) {
+			/* Only a port asked for by name is worth a line */
+			if (listed) {
+				switch_port_col(priv, port);
+				printf("no SFP cage\n");
+			}
+			continue;
+		}
+		if (IS_ENABLED(CONFIG_PHY_MICROCHIP_LAN80XX) &&
+		    sparx5_port_phy_is_lan8044(priv, port))
+			switch_sfp_lan8044(priv, port);
+		else
+			switch_sfp_serdes(priv, port);
+	}
+
+	return CMD_RET_SUCCESS;
+}
+
 static struct cmd_tbl switch_subcmds[] = {
 	U_BOOT_CMD_MKENT(ports, 3, 1, do_switch_ports, "", ""),
 	U_BOOT_CMD_MKENT(map, 2, 1, do_switch_map, "", ""),
+	U_BOOT_CMD_MKENT(sfp, 2, 1, do_switch_sfp, "", ""),
 };
 
 static int do_switch(struct cmd_tbl *cmdtp, int flag, int argc,
@@ -302,6 +417,12 @@ U_BOOT_CMD(switch, 4, 1, do_switch,
 	   "    device, SerDes, interface, highest rate, PHY (MIIM bus and\n"
 	   "    address, as mdio takes them) and, for a LAN8044, whether its\n"
 	   "    host and line links are to negotiate.\n"
+	   "switch sfp [<ports>]\n"
+	   "    Each SFP cage, a LAN8044's or one on the SerDes: whether it\n"
+	   "    holds a module, its transmitter, and for a LAN8044 its fault\n"
+	   "    and loss-of-signal pins; then what the module's ID EEPROM\n"
+	   "    says it is: its rate and kind, codes and names. Without\n"
+	   "    <ports>, every port with a cage.\n"
 	   "<ports> is \"56\", \"56-59\" or \"56,58,60-63\". A port's label is\n"
 	   "its devicetree node's \"label\" property, such as a front-panel\n"
 	   "name; a port without one has none.");

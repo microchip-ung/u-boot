@@ -22,6 +22,9 @@
 #define SFP_10GBASE_SR_LR_LRM_ER	GENMASK(7, 4)
 #define SFP_ID_ETH_COMPLIANCE		6
 #define SFP_ETH_1000BASE_T		BIT(3)
+#define SFP_ETH_1000BASE_CX		BIT(2)
+#define SFP_ETH_1000BASE_LX		BIT(1)
+#define SFP_ETH_1000BASE_SX		BIT(0)
 #define SFP_ID_CABLE_TECH		8
 #define SFP_CABLE_PASSIVE		BIT(2)
 #define SFP_CABLE_ACTIVE		BIT(3)
@@ -38,6 +41,8 @@
 
 /* The ID bytes the helpers below read, from the start of the base page */
 #define SFP_ID_LEN			(SFP_ID_EXT_COMPLIANCE + 1)
+/* Those and the module's names, its vendor, part, revision and serial */
+#define SFP_ID_INFO_LEN			96
 
 /* Whether @id came from a module: an unanswered read returns all ones */
 bool sfp_id_valid(const u8 *id);
@@ -60,5 +65,12 @@ bool sfp_id_is_dac(const u8 *id, bool is25g);
 
 /* An optical module: 25GBASE-SR/LR/ER at 25G (@is25g), or 10GBASE-SR/LR/LRM/ER */
 bool sfp_id_is_optical(const u8 *id, bool is25g);
+
+/*
+ * Print what @id, SFP_ID_INFO_LEN bytes of the base page, says the module
+ * is: its code bytes, its rate and kind, and its names. Each line is
+ * indented by two spaces.
+ */
+void sfp_id_print(const u8 *id);
 
 #endif /* __SFP_ID_H */

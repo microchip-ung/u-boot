@@ -160,6 +160,7 @@ const char *sparx5_port_if_name(u32 mac_type);
 bool sparx5_port_has_link(struct sparx5_private *priv, int port, u32 *raw);
 bool sparx5_port_phy_is_lan8044(struct sparx5_private *priv, int port);
 bool sparx5_port_link_now(struct sparx5_private *priv, int port);
+int sparx5_port_sfp_id(struct sparx5_phy_port *p, u8 *id, int len);
 void sparx5_port_print_state(struct sparx5_private *priv, int port, bool live);
 
 #endif /* _SPARX5_SWITCH_H_ */

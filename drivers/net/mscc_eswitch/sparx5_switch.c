@@ -1910,19 +1910,16 @@ bool sparx5_port_link_now(struct sparx5_private *priv, int port)
 }
 
 /*
- * The module in a cage on the SerDes, from its ID EEPROM over the cage's I2C
- * bus: its rate, returned as malibu25_sfp_rate() does, and the SerDes preset
- * for it, kept in the port. An optical module takes the SR preset and a
- * direct-attach cable the DAC one, as Linux chooses them; anything else
- * keeps the default.
+ * The first @len bytes of the base page of the ID EEPROM of the module in a
+ * cage on the SerDes, over the cage's I2C bus. Returns 0, -ENOENT for a cage
+ * with no bus to read it over (or without driver-model I2C), -ENODEV for an
+ * empty cage, -EIO when the EEPROM does not answer, or another negative error.
  */
-static int sparx5_port_sfp_rate(struct sparx5_phy_port *p)
+int sparx5_port_sfp_id(struct sparx5_phy_port *p, u8 *id, int len)
 {
 	struct udevice *bus, *chip;
-	u8 id[SFP_ID_LEN];
 	int ret;
 
-	/* Without driver-model I2C, the cage keeps the devicetree's rate */
 	if (!IS_ENABLED(CONFIG_DM_I2C) || !ofnode_valid(p->sfp_i2c))
 		return -ENOENT;
 	if (dm_gpio_is_valid(&p->sfp_present) &&
@@ -1933,11 +1930,28 @@ static int sparx5_port_sfp_rate(struct sparx5_phy_port *p)
 	if (!ret)
 		ret = i2c_get_chip(bus, SFP_ID_I2C_ADDR, 1, &chip);
 	if (!ret)
-		ret = dm_i2c_read(chip, 0, id, sizeof(id));
+		ret = dm_i2c_read(chip, 0, id, len);
 	if (ret)
 		return ret;
-	if (!sfp_id_valid(id))
-		return -EIO;
+
+	return sfp_id_valid(id) ? 0 : -EIO;
+}
+
+/*
+ * The module in a cage on the SerDes: its rate, returned as
+ * malibu25_sfp_rate() does, and the SerDes preset for it, kept in the port.
+ * An optical module takes the SR preset and a direct-attach cable the DAC
+ * one, as Linux chooses them; anything else keeps the default. Without
+ * driver-model I2C, the cage keeps the devicetree's rate.
+ */
+static int sparx5_port_sfp_rate(struct sparx5_phy_port *p)
+{
+	u8 id[SFP_ID_LEN];
+	int ret;
+
+	ret = sparx5_port_sfp_id(p, id, sizeof(id));
+	if (ret)
+		return ret;
 
 	if (sfp_id_is_dac(id, true))
 		p->sfp_media = PHY_MEDIA_DAC;
