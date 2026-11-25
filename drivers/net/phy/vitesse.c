@@ -245,7 +245,19 @@ static int vsc8514_config(struct phy_device *phydev)
 
 	genphy_config_aneg(phydev);
 
+	/* Mark the host side as set up, see vsc8514_startup() */
+	phydev->priv = phydev;
+
 	return 0;
+}
+
+static int vsc8514_startup(struct phy_device *phydev)
+{
+	/* Config is skipped for a PHY that is up, so set up the host side here once */
+	if (!phydev->priv)
+		vsc8514_config(phydev);
+
+	return vitesse_startup(phydev);
 }
 
 static int vsc8664_config(struct phy_device *phydev)
@@ -321,7 +333,7 @@ U_BOOT_PHY_DRIVER(vsc8514) = {
 	.mask = 0xffff0,
 	.features = PHY_GBIT_FEATURES,
 	.config = &vsc8514_config,
-	.startup = &vitesse_startup,
+	.startup = &vsc8514_startup,
 	.shutdown = &genphy_shutdown,
 };
 
