@@ -246,6 +246,10 @@ static int do_switch_map(struct cmd_tbl *cmdtp, int flag, int argc,
 			snprintf(neg, sizeof(neg), "host:%s line:%s",
 				 p->dt_host_aneg ? "on" : "off",
 				 p->dt_line_aneg ? "on" : "off");
+		/* A cage on the SerDes negotiates clause 37 at 1G */
+		else if (!p->phy && p->mac_type == IF_SFI)
+			snprintf(neg, sizeof(neg), "line:%s",
+				 p->dt_line_aneg ? "on" : "off");
 
 		switch_port_col(priv, port);
 		printf("%-9s %-8s %-6s %4s  %-26s %s\n", dev, serdes,

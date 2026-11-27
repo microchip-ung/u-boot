@@ -1138,11 +1138,30 @@ static void sparx5_port_sgmii_init(struct sparx5_private *priv, int port)
 }
 
 /*
+ * A cage on the SerDes at 1G negotiates 1000BASE-X with clause 37, as a
+ * partner switch port normally expects: unless the devicetree's
+ * microchip,line-aneg (or sparx5_aneg line-off) turns it off, and except for a
+ * 1000BASE-T copper module, whose host side varies from module to module.
+ * A LAN8044's 1G host link stays forced.
+ */
+static bool sparx5_port_cl37(struct sparx5_phy_port *p)
+{
+	return !p->phy && p->mac_type == IF_SFI &&
+	       p->bandwidth == SPEED_1000 && p->line_aneg &&
+	       !p->sfp_1000base_t;
+}
+
+/* The remote fault bits of a clause-37 base page */
+#define SPX5_CL37_RFAULT		GENMASK(13, 12)
+
+/*
  * A BaseR port configured for 1G. Gigabit has no BaseR PCS, so the port runs
  * on its DEV2G5 like any gigabit port, with the SerDes at 1000BASE-X -- the
- * same 8b/10b PCS1G the LAN8044 runs on its host side at this rate. Clause-37
- * autonegotiation stays off at both ends, as the PHY's is: there is nothing
- * to negotiate on a fixed internal link.
+ * same 8b/10b PCS1G the LAN8044 runs on its host side at this rate. Towards a
+ * LAN8044, clause-37 autonegotiation stays off at both ends, as the PHY's
+ * is: there is nothing to negotiate on a fixed internal link. A cage on the
+ * SerDes negotiates with its partner instead (sparx5_port_cl37()),
+ * advertising full duplex.
  *
  * sparx5_switch_config() already left every high-speed port on DEV2G5, so the
  * device only has to be confirmed there, and its disassembler pointed at it.
@@ -1170,7 +1189,13 @@ static int sparx5_port_1000basex_init(struct sparx5_private *priv, int port)
 		priv, DEV2G5_PCS1G_CFG(port));
 	spx5_wr(0, priv, DEV2G5_USXGMII_PCS_SD_CFG(port));
 	spx5_wr(0, priv, DEV2G5_PCS1G_MODE_CFG(port));
-	spx5_wr(0, priv, DEV2G5_PCS1G_ANEG_CFG(port));
+	if (sparx5_port_cl37(&priv->ports[port]))
+		spx5_wr(DEV2G5_PCS1G_ANEG_CFG_ADV_ABILITY_SET(ADVERTISE_1000XFULL) |
+			DEV2G5_PCS1G_ANEG_CFG_ANEG_ENA_SET(1) |
+			DEV2G5_PCS1G_ANEG_CFG_ANEG_RESTART_ONE_SHOT_SET(1),
+			priv, DEV2G5_PCS1G_ANEG_CFG(port));
+	else
+		spx5_wr(0, priv, DEV2G5_PCS1G_ANEG_CFG(port));
 
 	spx5_wr(DEV2G5_MAC_ENA_CFG_TX_ENA_SET(1) |
 		DEV2G5_MAC_ENA_CFG_RX_ENA_SET(1),
@@ -1547,6 +1572,17 @@ bool sparx5_port_has_link(struct sparx5_private *priv, int port, u32 *raw)
 	       DEV2G5_PCS1G_LINK_STATUS_SYNC_STATUS;
 	if ((val & mask) != mask)
 		return false;
+
+	/*
+	 * A negotiated 1000BASE-X link is up once negotiation completed and
+	 * the partner reports no remote fault, as Linux decodes the word
+	 */
+	if (sparx5_port_cl37(&priv->ports[port])) {
+		val = spx5_rd(priv, DEV2G5_PCS1G_ANEG_STATUS(port));
+		return (val & DEV2G5_PCS1G_ANEG_STATUS_ANEG_COMPLETE) &&
+		       !(DEV2G5_PCS1G_ANEG_STATUS_LP_ADV_ABILITY_GET(val) &
+			 SPX5_CL37_RFAULT);
+	}
 	if (priv->ports[port].mac_type != IF_SGMII_CISCO)
 		return true;
 
@@ -1838,12 +1874,19 @@ void sparx5_port_print_state(struct sparx5_private *priv, int port, bool live)
 	       !p->host_an_done ? "host:fixed" :
 	       p->host_an_fallback ? "host:fixed!" :
 	       p->host_trained ? "host:an+tr" : "host:an");
-	/* The same for the line side, where a DAC could negotiate it */
-	printf(" %-11s",
-	       !m25 || !p->line_dac || !sparx5_port_kr(priv, port) ||
-	       p->bandwidth == SPEED_1000 ? "" :
-	       !p->line_an_done ? "line:fixed" :
-	       p->line_an_fallback ? "line:fixed!" : "line:an");
+	/*
+	 * The same for the line side, where a DAC could negotiate it, and
+	 * for a cage on the SerDes at 1G, where clause 37 can
+	 */
+	if (!p->phy && p->mac_type == IF_SFI && p->bandwidth == SPEED_1000)
+		printf(" %-11s",
+		       sparx5_port_cl37(p) ? "line:an" : "line:fixed");
+	else
+		printf(" %-11s",
+		       !m25 || !p->line_dac || !sparx5_port_kr(priv, port) ||
+		       p->bandwidth == SPEED_1000 ? "" :
+		       !p->line_an_done ? "line:fixed" :
+		       p->line_an_fallback ? "line:fixed!" : "line:an");
 	printf(" %-11s", media);
 	if (p->phy && p->phy->drv)
 		printf(" %s @%d", m25 ? "LAN8044" : p->phy->drv->name,
@@ -1953,6 +1996,7 @@ static int sparx5_port_sfp_rate(struct sparx5_phy_port *p)
 	if (ret)
 		return ret;
 
+	p->sfp_1000base_t = sfp_id_is_1000base_t(id);
 	if (sfp_id_is_dac(id, true))
 		p->sfp_media = PHY_MEDIA_DAC;
 	else if (sfp_id_is_optical(id, true))
@@ -3617,9 +3661,17 @@ static int do_sparx5_aneg(struct cmd_tbl *cmdtp, int flag, int argc,
 
 			if (!(ports & BIT_ULL(port)))
 				continue;
+			/* A cage on the SerDes at 1G: clause 37, applied now */
+			if (!p->phy && p->mac_type == IF_SFI &&
+			    p->bandwidth == SPEED_1000) {
+				p->line_aneg = on;
+				p->sfi_configured = false;
+				sparx5_port_init(priv, port);
+				continue;
+			}
 			if (!sparx5_line_aneg_eligible(priv, port) ||
 			    !p->phy_configured) {
-				printf("Port %d: no line negotiation (needs a started 10G or 25G LAN8044 port with a DAC)\n",
+				printf("Port %d: no line negotiation (needs a 1G cage on the SerDes, or a started 10G or 25G LAN8044 port with a DAC)\n",
 				       port);
 				return CMD_RET_FAILURE;
 			}
@@ -3711,7 +3763,11 @@ U_BOOT_CMD(sparx5_aneg, 3, 0, do_sparx5_aneg,
 	   "    reboot.\n"
 	   "    Negotiating starts the PHY's MCU if it is not running, which\n"
 	   "    resets the package, so every port of that package is\n"
-	   "    configured again.\n");
+	   "    configured again.\n"
+	   "    A cage on the SerDes without a PHY negotiates 1000BASE-X with\n"
+	   "    clause 37 at 1G (line:an), except with a 1000BASE-T module;\n"
+	   "    microchip,line-aneg = \"off\" keeps it forced (line:fixed).\n"
+	   "    line and line-off set that and apply it now, until reboot.\n");
 #endif /* CONFIG_CMD_SPARX5_DEBUG */
 
 bool sparx5_port_phy_is_lan8044(struct sparx5_private *priv, int port)

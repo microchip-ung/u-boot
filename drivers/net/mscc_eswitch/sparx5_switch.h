@@ -88,6 +88,11 @@ struct sparx5_phy_port {
 	 */
 	ofnode sfp_i2c;
 	enum phy_media sfp_media;
+	/*
+	 * The module is 1000BASE-T copper, whose host side is not the
+	 * 1000BASE-X a clause-37 negotiation expects
+	 */
+	bool sfp_1000base_t;
 	bool phy_configured;
 	/*
 	 * The line preset the PHY was configured with, and whether it is the
