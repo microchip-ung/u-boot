@@ -21,7 +21,7 @@
 #include <wait_bit.h>
 #include <command.h>
 /* The board hooks; this driver also serves LAN969x, which has no such header */
-#if IS_ENABLED(CONFIG_SOC_SPARX5)
+#if IS_ENABLED(CONFIG_ARCH_SPARX5)
 #include <asm/arch/sparx5.h>
 #endif
 

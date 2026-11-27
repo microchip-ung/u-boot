@@ -1535,18 +1535,19 @@ config TARGET_LAN966X
 	  Support for Microchip LAN966X reference board platform. It supports
 	  2Gb DDR, and a A7 core.
 
-config TARGET_LAN969X
-	bool "Support Microchip LAN969X platform"
+config ARCH_LAN969X
+	bool "Microchip LAN969x SoCs"
 	select ARM64
 	select ARCH_SUPPORT_TFABOOT
-	select BOARD_LATE_INIT
 	select DM
 	select DM_SERIAL
 	select OF_CONTROL
 	imply CMD_DM
-	  help
-	  Support for Microchip LAN969X reference board platform. It supports
-	  2Gb DDR, and a A53 core.
+	help
+	  Support for the Microchip LAN969x SoCs, with an A53 core, booted
+	  by TF-A. The board is chosen in arch/arm/mach-lan969x/Kconfig;
+	  SoC-level drivers and the machine directory depend on this rather
+	  than on any one board.
 
 config TARGET_POPLAR
 	bool "Support Poplar 96boards Enterprise Edition Platform"
@@ -1918,24 +1919,27 @@ config TARGET_TEN64
 	  Support for Traverse Technologies Ten64 board, based
 	  on NXP LS1088A.
 
-config TARGET_SPARX5
-	bool "Support Microchip Sparx5 platform"
-	select SOC_SPARX5
+config ARCH_SPARX5
+	bool "Microchip Sparx5 SoCs"
+	select ARM64
+	select ARMV8_SET_SMPEN
+	select ARMV8_MULTIENTRY
+	select ARMV8_SPIN_TABLE
+	select ARCH_EARLY_INIT_R
+	select ARCH_MISC_INIT
+	select ENABLE_ARM_SOC_BOOT0_HOOK
+	select GICV3
+	select DM
+	select DM_GPIO
+	select DM_SERIAL
+	select OF_CONTROL
+	select SYS_NS16550
+	imply CMD_DM
 	help
-	  Support for Microchip Sparx5 reference board platform. It supports
-	  2Gb DDR, and 2 A53 cores. The pcb134 and pcb135 reference boards
-	  and the EDS-X evaluation system (EVB-VSC7558TSN) are told apart at
-	  boot, so one image serves all three.
-
-config TARGET_SPARX5_EXAMPLE
-	bool "Example board based on the Microchip Sparx5 SoC"
-	select SOC_SPARX5
-	help
-	  A minimal board built on SOC_SPARX5 alone, as a template for a
-	  board of one's own: console, DDR, SPI NOR with the environment,
-	  and the switch with its NPI port behind a copper PHY. Its
-	  devicetree describes those parts of the EDS-X evaluation system,
-	  so its image runs there. See doc/board/microchip/sparx5_boards.rst.
+	  Support for the Microchip Sparx5 SoCs (VSC7546 to VSC7558), with
+	  two A53 cores. The board is chosen in arch/arm/mach-sparx5/Kconfig;
+	  SoC-level drivers and the machine directory depend on this rather
+	  than on any one board.
 
 config ARCH_UNIPHIER
 	bool "Socionext UniPhier SoCs"
@@ -2160,27 +2164,6 @@ config ARCH_GXP
 
 endchoice
 
-config SOC_SPARX5
-	bool
-	select ARM64
-	select ARMV8_SET_SMPEN
-	select ARMV8_MULTIENTRY
-	select ARMV8_SPIN_TABLE
-	select ARCH_EARLY_INIT_R
-	select ARCH_MISC_INIT
-	select ENABLE_ARM_SOC_BOOT0_HOOK
-	select GICV3
-	select DM
-	select DM_GPIO
-	select DM_SERIAL
-	select OF_CONTROL
-	select SYS_NS16550
-	imply CMD_DM
-	help
-	  The Sparx5 SoC itself, independent of which board carries it.
-	  Board targets select this; SoC-level drivers and the machine and
-	  devicetree wiring depend on it rather than on any one board.
-
 config SUPPORT_PASSING_ATAGS
 	bool "Support pre-devicetree ATAG-based booting"
 	depends on !ARM64
@@ -2293,6 +2276,8 @@ source "arch/arm/mach-k3/Kconfig"
 source "arch/arm/mach-keystone/Kconfig"
 
 source "arch/arm/mach-kirkwood/Kconfig"
+
+source "arch/arm/mach-lan969x/Kconfig"
 
 source "arch/arm/mach-lpc32xx/Kconfig"
 
@@ -2426,9 +2411,6 @@ source "board/hisilicon/poplar/Kconfig"
 source "board/isee/igep003x/Kconfig"
 source "board/kontron/sl28/Kconfig"
 source "board/microchip/lan966x/Kconfig"
-source "board/mscc/sparx5/Kconfig"
-source "board/microchip/sparx5_example/Kconfig"
-source "board/microchip/lan969x/Kconfig"
 source "board/myir/mys_6ulx/Kconfig"
 source "board/samsung/common/Kconfig"
 source "board/siemens/common/Kconfig"
