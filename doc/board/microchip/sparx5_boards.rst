@@ -153,6 +153,8 @@ The port's node has no ``phy-handle``. It gives:
 - optionally ``microchip,host-fec``: ``"kr"`` for clause 74, which is the
   default at 25G, or ``"none"``, the default at 10G. On a port without a PHY
   it is the FEC on the line, which the link partner must run too;
+- optionally ``microchip,line-aneg = "off"``, to keep a 1G port from
+  negotiating (see below);
 - ``sfp``, a phandle to an ``sff,sfp`` node, as Linux describes a cage, with
   any of:
 
@@ -202,9 +204,16 @@ configured, and all are given one shared wait for their links, which ends as
 soon as all are up. The rate and preset are read once per boot; ``sparx5_rate``
 and ``sparx5_fec`` change them by hand until reboot.
 
-A gigabit port, a BaseR port run at 1G included, runs 1000BASE-X without
-negotiation; it is up when the gigabit PCS is in sync and has the link. A
-10G or 25G port is up when its transmit monitor sees only idles.
+A gigabit port, a BaseR port run at 1G included, runs 1000BASE-X. It
+negotiates with clause 37, advertising full duplex, as a partner switch port
+normally expects, unless ``microchip,line-aneg = "off"`` (or ``sparx5_aneg
+<port> line-off``) keeps it forced, or its module is 1000BASE-T copper,
+whose host side varies from module to module and which stays forced. A
+partner must do the same: one negotiating end and one forced end do not
+link. The port is up when the gigabit PCS is in sync and has the link, and,
+when it negotiates, negotiation has completed without a remote fault from
+the partner. A 10G or 25G port is up when its transmit monitor sees only
+idles.
 
 ``i2c reset``, on the controller's bus (``i2c dev 0``), clocks free a device
 that holds the I2C data line low, from the ``gpio`` pin state and ``gpios``
@@ -317,7 +326,9 @@ Column         Meaning
                trained, ``host:fixed!`` forced after a negotiation that did
                not complete
 ``Line``       the same for its line side, where the cage holds a DAC; blank
-               where the line cannot negotiate
+               where the line cannot negotiate. For a cage without a PHY at
+               1G, ``line:an`` when it negotiates clause 37, ``line:fixed``
+               when it does not
 ``Media``      for a LAN8044, the line equaliser preset; a ``*`` marks one set
                in the devicetree rather than taken from the module. For a
                cage without a PHY, at 10G and 25G, the SerDes preset taken
@@ -379,7 +390,9 @@ Column             Meaning
 ``PHY``            the MIIM bus and address of the port's PHY, as ``mdio``
                    takes them, and the PHY
 ``Negotiation``    for a LAN8044, whether its host and line links are to
-                   negotiate (``microchip,host-aneg``, ``microchip,line-aneg``)
+                   negotiate (``microchip,host-aneg``, ``microchip,line-aneg``);
+                   for a cage without a PHY, whether it negotiates at 1G
+                   (``microchip,line-aneg``)
 =================  ============================================================
 
 switch sfp
