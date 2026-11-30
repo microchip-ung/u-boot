@@ -382,8 +382,10 @@ How each port is wired, from the devicetree, valid straight after boot::
 =================  ============================================================
 Column             Meaning
 =================  ============================================================
-``Device``         the switch device the port runs on: ``DEV10G_N`` or
-                   ``DEV25G_N`` for a BaseR port, ``DEV2G5_N`` for any other
+``Device``         the port's switch device for its interface: ``DEV10G_N``
+                   or ``DEV25G_N`` for a BaseR port, which runs on its
+                   ``DEV2G5`` instead while at 1G, and ``DEV2G5_N`` for any
+                   other
 ``SerDes``         the SerDes type and number from the port's ``phys``
 ``Intf``           its interface to the PHY
 ``Max``            the highest rate, ``microchip,bandwidth``
