@@ -12,6 +12,7 @@
 #include <dm/devres.h>
 #include <dm/of_access.h>
 #include <dm/of_addr.h>
+#include <dm/of_extra.h>
 #include <fdt_support.h>
 #include <linux/io.h>
 #include <linux/ioport.h>
@@ -1103,8 +1104,9 @@ static void sparx5_port_sgmii_init(struct sparx5_private *priv, int port)
 	spx5_wr(DEV2G5_PCS1G_MODE_CFG_SGMII_MODE_ENA_SET(1),
 		priv, DEV2G5_PCS1G_MODE_CFG(port));
 
-	if (priv->ports[port].mac_type == IF_SGMII ||
-	    priv->ports[port].mac_type == IF_QSGMII) {
+	if ((priv->ports[port].mac_type == IF_SGMII ||
+	     priv->ports[port].mac_type == IF_QSGMII) &&
+	    !priv->ports[port].inband_aneg) {
 		/*
 		 * Clear sw_resolve_ena(bit 0) and set adv_ability to
 		 * something meaningful just in case
@@ -3986,6 +3988,8 @@ static int sparx5_probe(struct udevice *dev)
 									  priv->ports[i].serdes_type,
 									  priv->ports[i].serdes_index);
 		}
+
+		priv->ports[i].inband_aneg = ofnode_eth_uses_inband_aneg(node);
 
 		debug("%s: Add port %d bus %s addr %zd serdes %s serdes# %d\n",
 		      __func__, i, bus ? bus->name : "(none)", phy_addr,
