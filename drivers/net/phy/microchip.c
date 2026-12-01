@@ -83,16 +83,6 @@ static int lan8814_config(struct phy_device *phydev)
 	val |= BIT(9);
 	phy_write(phydev, MDIO_DEVAD_NONE, 0, val);
 
-	/* Disable ANEG QSGMII */
-	val = lan8814_read_page_reg(phydev, 5,
-				    LAN8814_QSGMII_PCS1G_ANEG_CONFIG);
-	val &= ~LAN8814_QSGMII_PCS1G_ANEG_CONFIG_ANEG_ENA;
-	lan8814_write_page_reg(phydev, 5, LAN8814_QSGMII_PCS1G_ANEG_CONFIG,
-			       val);
-
-	val = lan8814_read_page_reg(phydev, 4, LAN8814_QSGMII_AUTO_ANEG);
-	val &= ~LAN8814_QSGMII_AUTO_ANEG_AUTO_ANEG_ENA;
-	lan8814_write_page_reg(phydev, 4, LAN8814_QSGMII_AUTO_ANEG, val);
 	lan8814_host_setup(phydev);
 
 	return genphy_config(phydev);
