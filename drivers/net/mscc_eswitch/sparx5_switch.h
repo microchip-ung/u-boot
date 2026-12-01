@@ -47,6 +47,7 @@ struct sparx5_phy_port {
 	u8 phy_addr;
 	struct phy_device *phy;
 	u32 mac_type;
+	bool inband_aneg;	/* port node has managed = "in-band-status" */
 	u32 serdes_type;
 	u32 serdes_index;
 	u32 bandwidth;		/* Mbit/s, the port's current rate */
