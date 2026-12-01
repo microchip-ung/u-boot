@@ -3,6 +3,7 @@
 #include <miiphy.h>
 #include <bitfield.h>
 #include <time.h>
+#include <linux/delay.h>
 
 /* Microchip PHY ID's */
 #define PHY_ID_LAN8814                  0x00221660
@@ -53,6 +54,19 @@ static int lan8814_write_page_reg(struct phy_device *phydev,
 	return 0;
 }
 
+/* Swap the A,B transmit pair, writing only what differs */
+static void lan8814_host_setup(struct phy_device *phydev)
+{
+	int val, want;
+
+	val = lan8814_read_page_reg(phydev, 2, LAN8814_ALIGN_SWAP);
+	if (val < 0)
+		return;
+	want = (val & ~LAN8814_ALIGN_TX_A_B_SWAP_MASK) | LAN8814_ALIGN_TX_A_B_SWAP;
+	if (want != val)
+		lan8814_write_page_reg(phydev, 2, LAN8814_ALIGN_SWAP, want);
+}
+
 static int lan8814_config(struct phy_device *phydev)
 {
 	int val;
@@ -61,6 +75,9 @@ static int lan8814_config(struct phy_device *phydev)
 	val = lan8814_read_page_reg(phydev, 4, 67);
 	val |= BIT(0);
 	lan8814_write_page_reg(phydev, 4, 67, val);
+
+	/* Let the soft reset finish before the registers are written */
+	mdelay(10);
 
 	val = phy_read(phydev, MDIO_DEVAD_NONE, 0);
 	val |= BIT(9);
@@ -76,6 +93,7 @@ static int lan8814_config(struct phy_device *phydev)
 	val = lan8814_read_page_reg(phydev, 4, LAN8814_QSGMII_AUTO_ANEG);
 	val &= ~LAN8814_QSGMII_AUTO_ANEG_AUTO_ANEG_ENA;
 	lan8814_write_page_reg(phydev, 4, LAN8814_QSGMII_AUTO_ANEG, val);
+	lan8814_host_setup(phydev);
 
 	return genphy_config(phydev);
 }
@@ -94,13 +112,21 @@ static int lan8804_config(struct phy_device *phydev)
 	return genphy_config(phydev);
 }
 
+/* Config is skipped for a PHY that is up, so apply the setup at every start */
+static int lan8814_startup(struct phy_device *phydev)
+{
+	lan8814_host_setup(phydev);
+
+	return genphy_startup(phydev);
+}
+
 U_BOOT_PHY_DRIVER(lan8814_driver) = {
 	.name = "Microchip lan8814",
 	.uid = PHY_ID_LAN8814,
 	.mask = 0x00fffff0,
 	.features = PHY_GBIT_FEATURES,
 	.config = &lan8814_config,
-	.startup = &genphy_startup,
+	.startup = &lan8814_startup,
 	.shutdown = &genphy_shutdown,
 };
 
