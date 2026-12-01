@@ -62,7 +62,8 @@ static void mscc_miim_c45_set_addr(struct mscc_miim_dev *miim, int addr,
 int mscc_miim_read(struct mii_dev *bus, int addr, int devad, int reg)
 {
 	struct mscc_miim_dev *miim = (struct mscc_miim_dev *)bus->priv;
-	bool is_c45 = devad != MDIO_DEVAD_NONE;
+	/* Device address 0 is reserved in clause 45, so 0 and MDIO_DEVAD_NONE are clause 22 */
+	bool is_c45 = devad > 0;
 	u32 val;
 	int ret;
 
@@ -99,7 +100,8 @@ int mscc_miim_write(struct mii_dev *bus, int addr, int devad, int reg,
 		    u16 val)
 {
 	struct mscc_miim_dev *miim = (struct mscc_miim_dev *)bus->priv;
-	bool is_c45 = devad != MDIO_DEVAD_NONE;
+	/* Device address 0 is reserved in clause 45, so 0 and MDIO_DEVAD_NONE are clause 22 */
+	bool is_c45 = devad > 0;
 	int ret;
 
 	ret = mscc_miim_wait_ready(miim);

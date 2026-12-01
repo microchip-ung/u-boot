@@ -68,7 +68,8 @@ static void mscc_mdio_c45_set_addr(struct mscc_mdio_priv *priv, int addr,
 static int mscc_mdio_read(struct udevice *dev, int addr, int devad, int reg)
 {
 	struct mscc_mdio_priv *priv = dev_get_priv(dev);
-	bool is_c45 = devad != MDIO_DEVAD_NONE;
+	/* Device address 0 is reserved in clause 45, so 0 and MDIO_DEVAD_NONE are clause 22 */
+	bool is_c45 = devad > 0;
 	u32 val;
 	int ret;
 
@@ -105,7 +106,8 @@ static int mscc_mdio_write(struct udevice *dev, int addr, int devad, int reg,
 			   u16 value)
 {
 	struct mscc_mdio_priv *priv = dev_get_priv(dev);
-	bool is_c45 = devad != MDIO_DEVAD_NONE;
+	/* Device address 0 is reserved in clause 45, so 0 and MDIO_DEVAD_NONE are clause 22 */
+	bool is_c45 = devad > 0;
 	int ret;
 
 	ret = mscc_mdio_wait_ready(priv);
