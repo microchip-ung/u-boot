@@ -7,6 +7,8 @@
 #ifndef _SPARX5_SWITCH_H_
 #define _SPARX5_SWITCH_H_
 
+#include <asm/gpio.h>
+
 #include "sparx5_serdes.h"
 
 #include "mscc_xfer.h"
@@ -71,6 +73,26 @@ struct sparx5_phy_port {
 	 * rate set by hand: see sparx5_ports_sfp_rate()
 	 */
 	bool sfp_rate_done;
+	/*
+	 * An SFP cage on the SerDes, from the port's "sfp" node: the module's
+	 * transmitter disable and its presence (MOD_DEF0). Either may be
+	 * missing; a cage behind a LAN8044 has them through the PHY instead.
+	 */
+	struct gpio_desc sfp_tx_disable;
+	struct gpio_desc sfp_present;
+	/*
+	 * The I2C bus to the module's ID EEPROM, from the same node, and the
+	 * SerDes preset the module takes at 10G and 25G, read from it at the
+	 * first network start: PHY_MEDIA_DEFAULT until then, or for a module
+	 * not recognised.
+	 */
+	ofnode sfp_i2c;
+	enum phy_media sfp_media;
+	/*
+	 * The module is 1000BASE-T copper, whose host side is not the
+	 * 1000BASE-X a clause-37 negotiation expects
+	 */
+	bool sfp_1000base_t;
 	bool phy_configured;
 	/*
 	 * The line preset the PHY was configured with, and whether it is the
@@ -143,6 +165,7 @@ const char *sparx5_port_if_name(u32 mac_type);
 bool sparx5_port_has_link(struct sparx5_private *priv, int port, u32 *raw);
 bool sparx5_port_phy_is_lan8044(struct sparx5_private *priv, int port);
 bool sparx5_port_link_now(struct sparx5_private *priv, int port);
+int sparx5_port_sfp_id(struct sparx5_phy_port *p, u8 *id, int len);
 void sparx5_port_print_state(struct sparx5_private *priv, int port, bool live);
 
 #endif /* _SPARX5_SWITCH_H_ */

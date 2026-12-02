@@ -251,17 +251,22 @@ static const struct pinconf_param mscc_pinconf_params[] = {
 	{ "input-schmitt-enable", PIN_CONFIG_INPUT_SCHMITT_ENABLE, 1 },
 	{ "input-schmitt-disable", PIN_CONFIG_INPUT_SCHMITT_ENABLE, 0 },
 	{ "drive-strength", PIN_CONFIG_DRIVE_STRENGTH, 0 },
+	{ "output-high", PIN_CONFIG_OUTPUT, 1 },
+	{ "output-low", PIN_CONFIG_OUTPUT, 0 },
 };
 
-static int mscc_pinconf_set(struct udevice *dev, unsigned int pin,
-			    unsigned int param, unsigned int arg)
+/*
+ * A pin's pad configuration, where the SoC has the block for it, as Linux's
+ * ocelot_hw_set_value(): pull-up and pull-down, Schmitt trigger and drive
+ * strength. Without the block the change is skipped.
+ */
+static int mscc_pincfg_set(struct mscc_pinctrl *info, unsigned int pin,
+			   unsigned int param, unsigned int arg)
 {
-	struct mscc_pinctrl *info = dev_get_priv(dev);
 	unsigned int val;
-	int err = 0;
 
-	if (info->pincfg == NULL || info->mscc_pincfg == NULL)
-		return err;
+	if (!info->pincfg || !info->mscc_pincfg)
+		return 0;
 
 	switch (param) {
 	case PIN_CONFIG_BIAS_DISABLE:
@@ -282,20 +287,45 @@ static int mscc_pinconf_set(struct udevice *dev, unsigned int pin,
 		writel(val, info->pincfg + (pin * 4));
 		break;
 	case PIN_CONFIG_DRIVE_STRENGTH:
-		if (arg <= 3) {
-			val = readl(info->pincfg + (pin * 4));
-			val &= ~info->mscc_pincfg->drive_bits;
-			val |= arg;
-			writel(val, info->pincfg + (pin * 4));
-		} else {
-			err = -EINVAL;
-		}
+		if (arg > 3)
+			return -EINVAL;
+		val = readl(info->pincfg + (pin * 4));
+		val &= ~info->mscc_pincfg->drive_bits;
+		val |= arg;
+		writel(val, info->pincfg + (pin * 4));
 		break;
-	default:
-		err = -ENOTSUPP;
 	}
 
-	return err;
+	return 0;
+}
+
+static int mscc_pinconf_set(struct udevice *dev, unsigned int pin,
+			    unsigned int param, unsigned int arg)
+{
+	struct mscc_pinctrl *info = dev_get_priv(dev);
+
+	switch (param) {
+	case PIN_CONFIG_BIAS_DISABLE:
+	case PIN_CONFIG_BIAS_PULL_UP:
+	case PIN_CONFIG_BIAS_PULL_DOWN:
+	case PIN_CONFIG_INPUT_SCHMITT_ENABLE:
+	case PIN_CONFIG_DRIVE_STRENGTH:
+		return mscc_pincfg_set(info, pin, param, arg);
+	case PIN_CONFIG_OUTPUT:
+		/*
+		 * The pin's output level, with its output enabled, as Linux
+		 * has it. The Sparx5 boards' I2C muxes give a pin the
+		 * multiplexed I2C clock function and output-high to select
+		 * it, output-low to deselect it.
+		 */
+		mscc_writel(pin, info->regs +
+			    info->mscc_gpios[arg ? MSCC_GPIO_OUT_SET :
+					     MSCC_GPIO_OUT_CLR]);
+		mscc_setbits(pin, info->regs + info->mscc_gpios[MSCC_GPIO_OE]);
+		return 0;
+	default:
+		return -ENOTSUPP;
+	}
 }
 #endif
 

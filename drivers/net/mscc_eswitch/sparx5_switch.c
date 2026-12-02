@@ -14,11 +14,13 @@
 #include <dm/of_addr.h>
 #include <dm/of_extra.h>
 #include <fdt_support.h>
+#include <i2c.h>
 #include <linux/io.h>
 #include <linux/ioport.h>
 #include <malloc.h>
 #include <miiphy.h>
 #include <net.h>
+#include <sfp_id.h>
 #include <wait_bit.h>
 #include <command.h>
 /* The board hooks; this driver also serves LAN969x, which has no such header */
@@ -1136,11 +1138,30 @@ static void sparx5_port_sgmii_init(struct sparx5_private *priv, int port)
 }
 
 /*
+ * A cage on the SerDes at 1G negotiates 1000BASE-X with clause 37, as a
+ * partner switch port normally expects: unless the devicetree's
+ * microchip,line-aneg (or sparx5_aneg line-off) turns it off, and except for a
+ * 1000BASE-T copper module, whose host side varies from module to module.
+ * A LAN8044's 1G host link stays forced.
+ */
+static bool sparx5_port_cl37(struct sparx5_phy_port *p)
+{
+	return !p->phy && p->mac_type == IF_SFI &&
+	       p->bandwidth == SPEED_1000 && p->line_aneg &&
+	       !p->sfp_1000base_t;
+}
+
+/* The remote fault bits of a clause-37 base page */
+#define SPX5_CL37_RFAULT		GENMASK(13, 12)
+
+/*
  * A BaseR port configured for 1G. Gigabit has no BaseR PCS, so the port runs
  * on its DEV2G5 like any gigabit port, with the SerDes at 1000BASE-X -- the
- * same 8b/10b PCS1G the LAN8044 runs on its host side at this rate. Clause-37
- * autonegotiation stays off at both ends, as the PHY's is: there is nothing
- * to negotiate on a fixed internal link.
+ * same 8b/10b PCS1G the LAN8044 runs on its host side at this rate. Towards a
+ * LAN8044, clause-37 autonegotiation stays off at both ends, as the PHY's
+ * is: there is nothing to negotiate on a fixed internal link. A cage on the
+ * SerDes negotiates with its partner instead (sparx5_port_cl37()),
+ * advertising full duplex.
  *
  * sparx5_switch_config() already left every high-speed port on DEV2G5, so the
  * device only has to be confirmed there, and its disassembler pointed at it.
@@ -1168,7 +1189,13 @@ static int sparx5_port_1000basex_init(struct sparx5_private *priv, int port)
 		priv, DEV2G5_PCS1G_CFG(port));
 	spx5_wr(0, priv, DEV2G5_USXGMII_PCS_SD_CFG(port));
 	spx5_wr(0, priv, DEV2G5_PCS1G_MODE_CFG(port));
-	spx5_wr(0, priv, DEV2G5_PCS1G_ANEG_CFG(port));
+	if (sparx5_port_cl37(&priv->ports[port]))
+		spx5_wr(DEV2G5_PCS1G_ANEG_CFG_ADV_ABILITY_SET(ADVERTISE_1000XFULL) |
+			DEV2G5_PCS1G_ANEG_CFG_ANEG_ENA_SET(1) |
+			DEV2G5_PCS1G_ANEG_CFG_ANEG_RESTART_ONE_SHOT_SET(1),
+			priv, DEV2G5_PCS1G_ANEG_CFG(port));
+	else
+		spx5_wr(0, priv, DEV2G5_PCS1G_ANEG_CFG(port));
 
 	spx5_wr(DEV2G5_MAC_ENA_CFG_TX_ENA_SET(1) |
 		DEV2G5_MAC_ENA_CFG_RX_ENA_SET(1),
@@ -1339,8 +1366,11 @@ static void sparx5_port_init(struct sparx5_private *priv, int port)
 		 * mode, which takes any speed, and the mode change then picks
 		 * the BaseR preset for the rate.
 		 */
+		/* A cage on the SerDes takes its module's preset */
 		if (sparx5_serdes_set_media(priv->ports[port].serdes_phy,
-					    PHY_MEDIA_DEFAULT) ||
+					    priv->ports[port].phy ?
+					    PHY_MEDIA_DEFAULT :
+					    priv->ports[port].sfp_media) ||
 		    sparx5_serdes_set_speed(priv->ports[port].serdes_phy,
 					    priv->ports[port].bandwidth) ||
 		    sparx5_serdes_set_mode(priv->ports[port].serdes_phy,
@@ -1512,31 +1542,52 @@ bool sparx5_port_has_link(struct sparx5_private *priv, int port, u32 *raw)
 	}
 
 	/*
-	 * A BaseR port without a PHY. Its own transmit monitor cannot answer
-	 * this: an idle BaseR MAC emits local-fault ordered sets -- valid
-	 * 64b/66b, and what lets a far end reach block lock before traffic
-	 * exists -- and the port's own receiver counts them, so the monitor
-	 * reads IDLE plus LOCAL_ERR on a healthy quiet port. Nothing else here
-	 * carries the verdict either: the gigabit PCS below is not in this
-	 * port's datapath at all.
+	 * A BaseR port without a PHY, an SFP cage on the SerDes: up when its
+	 * transmit monitor reads idle and nothing else. The reconciliation
+	 * sublayer sends idles only while its receiver has the partner's
+	 * stream; without one it sends a remote fault and sees a local one,
+	 * and either leaves the monitor off pure idle. Linux and the
+	 * reference read the link of such a port the same way.
 	 */
-	if (priv->ports[port].mac_type == IF_SFI) {
+	if (priv->ports[port].mac_type == IF_SFI &&
+	    priv->ports[port].bandwidth != SPEED_1000) {
+		val = sparx5_baser_tx_monitor(priv, port, NULL);
 		if (raw)
-			*raw = 0;
-		return false;
+			*raw = val;
+		return val == DEV10G_MAC_TX_MONITOR_STICKY_IDLE_STATE_STICKY;
 	}
 
-	if (priv->ports[port].bus) {
-		val = spx5_rd(priv, DEV2G5_PCS1G_LINK_STATUS(port));
-		mask = DEV2G5_PCS1G_LINK_STATUS_LINK_STATUS;
-	} else {
-		val = spx5_rd(priv, DEV2G5_PCS1G_ANEG_STATUS(port));
-		mask = DEV2G5_PCS1G_ANEG_STATUS_ANEG_COMPLETE;
-	}
+	/*
+	 * Any gigabit port without a PHY, a BaseR port run at 1G included:
+	 * the gigabit PCS has the link once it is in sync and its link state
+	 * says so, and a negotiating port has also completed negotiation.
+	 * Completion alone is no verdict: a port that does not negotiate
+	 * never completes, and one that did stays complete after its
+	 * partner goes.
+	 */
+	val = spx5_rd(priv, DEV2G5_PCS1G_LINK_STATUS(port));
 	if (raw)
 		*raw = val;
+	mask = DEV2G5_PCS1G_LINK_STATUS_LINK_STATUS |
+	       DEV2G5_PCS1G_LINK_STATUS_SYNC_STATUS;
+	if ((val & mask) != mask)
+		return false;
 
-	return !!(val & mask);
+	/*
+	 * A negotiated 1000BASE-X link is up once negotiation completed and
+	 * the partner reports no remote fault, as Linux decodes the word
+	 */
+	if (sparx5_port_cl37(&priv->ports[port])) {
+		val = spx5_rd(priv, DEV2G5_PCS1G_ANEG_STATUS(port));
+		return (val & DEV2G5_PCS1G_ANEG_STATUS_ANEG_COMPLETE) &&
+		       !(DEV2G5_PCS1G_ANEG_STATUS_LP_ADV_ABILITY_GET(val) &
+			 SPX5_CL37_RFAULT);
+	}
+	if (priv->ports[port].mac_type != IF_SGMII_CISCO)
+		return true;
+
+	return !!(spx5_rd(priv, DEV2G5_PCS1G_ANEG_STATUS(port)) &
+		  DEV2G5_PCS1G_ANEG_STATUS_ANEG_COMPLETE);
 }
 
 /*
@@ -1792,11 +1843,20 @@ void sparx5_port_print_state(struct sparx5_private *priv, int port, bool live)
 			 info.host_fec ? malibu25_fec_name(info.host_fec) : "-");
 	else
 		m25 = false;
+	/* A cage on the SerDes has one FEC, its line's, at 10G and 25G */
+	if (!p->phy && p->mac_type == IF_SFI && p->bandwidth != SPEED_1000)
+		snprintf(fec, sizeof(fec), "%s",
+			 p->host_fec == SPX5_FEC_KR ? "cl74" : "-");
 	/* The line preset in force, a devicetree's marked with a '*' */
 	if (m25 && p->phy_configured)
 		snprintf(media, sizeof(media), "%s%s",
 			 sparx5_phy_media_names[p->phy_line_media],
 			 p->phy_line_media_dt ? "*" : "");
+	/* The SerDes preset a cage on the SerDes runs, at 10G or 25G */
+	else if (!p->phy && p->sfp_media != PHY_MEDIA_DEFAULT &&
+		 p->bandwidth != SPEED_1000)
+		snprintf(media, sizeof(media), "%s",
+			 p->sfp_media == PHY_MEDIA_SR ? "sr" : "dac");
 
 	printf("%-5s %3s %-6s %-11s",
 	       (live ? sparx5_port_link_now(priv, port) :
@@ -1814,18 +1874,29 @@ void sparx5_port_print_state(struct sparx5_private *priv, int port, bool live)
 	       !p->host_an_done ? "host:fixed" :
 	       p->host_an_fallback ? "host:fixed!" :
 	       p->host_trained ? "host:an+tr" : "host:an");
-	/* The same for the line side, where a DAC could negotiate it */
-	printf(" %-11s",
-	       !m25 || !p->line_dac || !sparx5_port_kr(priv, port) ||
-	       p->bandwidth == SPEED_1000 ? "" :
-	       !p->line_an_done ? "line:fixed" :
-	       p->line_an_fallback ? "line:fixed!" : "line:an");
+	/*
+	 * The same for the line side, where a DAC could negotiate it, and
+	 * for a cage on the SerDes at 1G, where clause 37 can
+	 */
+	if (!p->phy && p->mac_type == IF_SFI && p->bandwidth == SPEED_1000)
+		printf(" %-11s",
+		       sparx5_port_cl37(p) ? "line:an" : "line:fixed");
+	else
+		printf(" %-11s",
+		       !m25 || !p->line_dac || !sparx5_port_kr(priv, port) ||
+		       p->bandwidth == SPEED_1000 ? "" :
+		       !p->line_an_done ? "line:fixed" :
+		       p->line_an_fallback ? "line:fixed!" : "line:an");
 	printf(" %-11s", media);
 	if (p->phy && p->phy->drv)
 		printf(" %s @%d", m25 ? "LAN8044" : p->phy->drv->name,
 		       p->phy->addr);
 	if (m25 && info.line_sgmii)
 		printf(", 1000BASE-T");
+	/* A cage on the SerDes that can tell whether it holds a module */
+	if (dm_gpio_is_valid(&p->sfp_present))
+		printf(" SFP%s", dm_gpio_get_value(&p->sfp_present) > 0 ?
+		       "" : " (empty)");
 	printf("\n");
 }
 
@@ -1882,11 +1953,65 @@ bool sparx5_port_link_now(struct sparx5_private *priv, int port)
 }
 
 /*
- * Run each LAN8044 port at the rate of the module in its cage where that is
- * below the devicetree's: a 1G optic or copper SFP in a 25G port cannot link
- * at 25G, and the link partner picks its rate from the module the same way.
- * The devicetree's rate stays the ceiling, since the calendar is laid out for
- * it, and stays in force for an empty cage or a module that gives no rate.
+ * The first @len bytes of the base page of the ID EEPROM of the module in a
+ * cage on the SerDes, over the cage's I2C bus. Returns 0, -ENOENT for a cage
+ * with no bus to read it over (or without driver-model I2C), -ENODEV for an
+ * empty cage, -EIO when the EEPROM does not answer, or another negative error.
+ */
+int sparx5_port_sfp_id(struct sparx5_phy_port *p, u8 *id, int len)
+{
+	struct udevice *bus, *chip;
+	int ret;
+
+	if (!IS_ENABLED(CONFIG_DM_I2C) || !ofnode_valid(p->sfp_i2c))
+		return -ENOENT;
+	if (dm_gpio_is_valid(&p->sfp_present) &&
+	    dm_gpio_get_value(&p->sfp_present) <= 0)
+		return -ENODEV;
+
+	ret = uclass_get_device_by_ofnode(UCLASS_I2C, p->sfp_i2c, &bus);
+	if (!ret)
+		ret = i2c_get_chip(bus, SFP_ID_I2C_ADDR, 1, &chip);
+	if (!ret)
+		ret = dm_i2c_read(chip, 0, id, len);
+	if (ret)
+		return ret;
+
+	return sfp_id_valid(id) ? 0 : -EIO;
+}
+
+/*
+ * The module in a cage on the SerDes: its rate, returned as
+ * malibu25_sfp_rate() does, and the SerDes preset for it, kept in the port.
+ * An optical module takes the SR preset and a direct-attach cable the DAC
+ * one, as Linux chooses them; anything else keeps the default. Without
+ * driver-model I2C, the cage keeps the devicetree's rate.
+ */
+static int sparx5_port_sfp_rate(struct sparx5_phy_port *p)
+{
+	u8 id[SFP_ID_LEN];
+	int ret;
+
+	ret = sparx5_port_sfp_id(p, id, sizeof(id));
+	if (ret)
+		return ret;
+
+	p->sfp_1000base_t = sfp_id_is_1000base_t(id);
+	if (sfp_id_is_dac(id, true))
+		p->sfp_media = PHY_MEDIA_DAC;
+	else if (sfp_id_is_optical(id, true))
+		p->sfp_media = PHY_MEDIA_SR;
+
+	return sfp_id_rate(id);
+}
+
+/*
+ * Run each SFP port, a LAN8044's or a cage on the SerDes, at the rate of the
+ * module in its cage where that is below the devicetree's: a 1G optic or
+ * copper SFP in a 25G port cannot link at 25G, and the link partner picks
+ * its rate from the module the same way. The devicetree's rate stays the
+ * ceiling, since the calendar is laid out for it, and stays in force for an
+ * empty cage or a module that gives no rate.
  *
  * Once per port and boot, at the first network start, with the PHY's other
  * once-per-boot setup; a rate set with sparx5_rate before or since wins.
@@ -1899,11 +2024,22 @@ static void sparx5_ports_sfp_rate(struct sparx5_private *priv)
 	for (port = 0; port < priv->data->num_ports; port++) {
 		struct sparx5_phy_port *p = &priv->ports[port];
 
-		if (p->sfp_rate_done || !p->active || p->mac_type != IF_SFI ||
-		    !sparx5_port_phy_is_lan8044(priv, port))
+		if (p->sfp_rate_done || !p->active || p->mac_type != IF_SFI)
 			continue;
+		if (sparx5_port_phy_is_lan8044(priv, port)) {
+			rate = malibu25_sfp_rate(p->phy);
+		} else if (!p->phy) {
+			rate = sparx5_port_sfp_rate(p);
+			/*
+			 * The probe configured the port before its module was
+			 * read: have the start configure it again, with the
+			 * module's preset, at whatever rate it runs
+			 */
+			p->sfi_configured = false;
+		} else {
+			continue;
+		}
 		p->sfp_rate_done = true;
-		rate = malibu25_sfp_rate(p->phy);
 		if (rate < 0 || rate >= p->bandwidth)
 			continue;
 		printf("Port %d: module runs %u Mb/s, not %u\n", port, rate,
@@ -1913,6 +2049,48 @@ static void sparx5_ports_sfp_rate(struct sparx5_private *priv)
 	}
 	if (changed)
 		sparx5_cal_update(priv);
+}
+
+/*
+ * The ports without a PHY, an SFP cage on the SerDes say, at network start:
+ * configured as the PHY ports are, then given one shared wait for their links
+ * -- the partner has to acquire a signal that has only just appeared -- that
+ * ends as soon as every one of them is up, so a cabled port costs only the
+ * time its link takes and only an empty cage costs the full wait. Returns
+ * whether there was any such port.
+ */
+static bool sparx5_phyless_start(struct sparx5_private *priv)
+{
+	bool any = false, all_up;
+	ulong start;
+	int port;
+
+	for (port = 0; port < priv->data->num_ports; port++) {
+		if (!priv->ports[port].active || priv->ports[port].phy)
+			continue;
+		/* The module's transmitter on, for the partner to lock to */
+		if (dm_gpio_is_valid(&priv->ports[port].sfp_tx_disable))
+			dm_gpio_set_value(&priv->ports[port].sfp_tx_disable, 0);
+		sparx5_port_init(priv, port);
+		any = true;
+	}
+	if (!any)
+		return false;
+
+	start = get_timer(0);
+	do {
+		all_up = true;
+		for (port = 0; port < priv->data->num_ports; port++)
+			if (priv->ports[port].active &&
+			    !priv->ports[port].phy &&
+			    !sparx5_port_has_link(priv, port, NULL))
+				all_up = false;
+		if (all_up)
+			break;
+		mdelay(10);
+	} while (get_timer(start) < SPX5_PHY_LINK_WAIT_MS);
+
+	return true;
 }
 
 static int sparx5_start(struct udevice *dev)
@@ -1996,9 +2174,18 @@ static int sparx5_start(struct udevice *dev)
 		sparx5_port_init(priv, i);
 		if (!configured)
 			sparx5_port_host_relock(priv, i);
-
-		sparx5_port_print(priv, i);
 	}
+
+	if (sparx5_phyless_start(priv))
+		phy_ok = 1;
+
+	/*
+	 * Every port once all are configured, ports with a PHY and without
+	 * alike, in port order as "switch ports" lists them
+	 */
+	for (i = 0; i < priv->data->num_ports; i++)
+		if (priv->ports[i].active)
+			sparx5_port_print(priv, i);
 	priv->started = true;
 
 	return phy_ok ? 0 : ret_err;
@@ -2287,21 +2474,34 @@ static int do_sparx5_fec(struct cmd_tbl *cmdtp, int flag, int argc,
 	sparx5_port_fec_set(priv, port, code);
 	priv->ports[port].host_fec = code;
 
-	printf("sparx5_fec: port %d host side set to %s\n", port,
+	printf("sparx5_fec: port %d %sset to %s\n", port,
+	       priv->ports[port].phy ? "host side " : "",
 	       code == SPX5_FEC_KR ? "clause 74 KR-FEC" : "no FEC");
 
 	return CMD_RET_SUCCESS;
 }
 
+/* Where the LAN8044's commands are built, the one that shows the PHY's side */
+#if IS_ENABLED(CONFIG_CMD_MALIBU_PROBE)
+#define SPX5_HELP_MALIBU_STATUS \
+	"    For a LAN8044 port, malibu_status reports the PHY's.\n"
+#else
+#define SPX5_HELP_MALIBU_STATUS ""
+#endif
+
 U_BOOT_CMD(sparx5_fec, 3, 0, do_sparx5_fec,
-	   "set a BaseR port's host-side FEC",
+	   "set a BaseR port's FEC, a LAN8044 port's host side",
 	   "<chip-port> <none|kr>\n"
 	   "    kr is clause 74, at 10G or 25G.\n"
-	   "    The host side is the internal link to the PHY, and both of its\n"
-	   "    ends must run the same code -- so this is only half of the\n"
-	   "    configuration, the PHY's own host side being the other half.\n"
+	   "    For a port with a LAN8044, this is its host side, the internal\n"
+	   "    link to the PHY, and both of its ends must run the same code --\n"
+	   "    so this is only half of the configuration, the PHY's own host\n"
+	   "    side being the other half. For a port without a PHY, an SFP\n"
+	   "    cage on the SerDes, it is the line's FEC, which the link\n"
+	   "    partner must run too.\n"
 	   "    Read the result with sparx5_pcs, which reports the switch's\n"
-	   "    codeword alignment, and with malibu_status for the PHY's.\n"
+	   "    codeword alignment.\n"
+	   SPX5_HELP_MALIBU_STATUS
 	   "    The setting also sticks for the next port init, so an eth\n"
 	   "    start does not undo it; sparx5_rate replaces it with the new\n"
 	   "    rate's default.\n");
@@ -2388,8 +2588,8 @@ int sparx5_parse_ports(const char *arg, int num_ports, u64 *mask)
 
 #if IS_ENABLED(CONFIG_CMD_SPARX5_DEBUG)
 /*
- * Change SFI ports' rates, and their LAN8044 channels' with them, now rather
- * than at the next network start. The calendar slot follows the rate, so it
+ * Change SFI ports' rates, and the LAN8044 channels' of those with one, now
+ * rather than at the next network start. The calendar slot follows the rate, so it
  * is rebuilt; each port's devices are stopped first so that the one the new
  * rate does not use is left down; and the once-per-boot setup of both ends is
  * marked undone and run again.
@@ -2421,8 +2621,8 @@ static int sparx5_ports_set_rate(struct sparx5_private *priv, u64 ports,
 			printf("Port %d: not a BaseR port\n", port);
 			return -EINVAL;
 		}
-		if (!sparx5_port_phy_is_lan8044(priv, port)) {
-			printf("Port %d: no LAN8044 PHY\n", port);
+		if (p->phy && !sparx5_port_phy_is_lan8044(priv, port)) {
+			printf("Port %d: PHY is not a LAN8044\n", port);
 			return -EINVAL;
 		}
 		if (speed == SPEED_25000 && !sparx5_port_is_25g(port)) {
@@ -2444,6 +2644,7 @@ static int sparx5_ports_set_rate(struct sparx5_private *priv, u64 ports,
 
 	for (port = 0; port < priv->data->num_ports; port++)
 		if (((ports | aneg) & BIT_ULL(port)) &&
+		    priv->ports[port].phy &&
 		    !sparx5_port_phy_setup(priv, port) &&
 		    (ports & BIT_ULL(port)))
 			ret = -EIO;
@@ -2452,7 +2653,9 @@ static int sparx5_ports_set_rate(struct sparx5_private *priv, u64 ports,
 	for (port = 0; port < priv->data->num_ports; port++) {
 		struct sparx5_phy_port *p = &priv->ports[port];
 
-		if (!((ports | aneg) & BIT_ULL(port)) || !p->phy_configured)
+		/* A port without a PHY has none to wait for */
+		if (!((ports | aneg) & BIT_ULL(port)) ||
+		    (p->phy && !p->phy_configured))
 			continue;
 		sparx5_port_init(priv, port);
 		if (!p->sfi_configured) {
@@ -2469,6 +2672,7 @@ static int sparx5_ports_set_rate(struct sparx5_private *priv, u64 ports,
 
 	for (port = 0; port < priv->data->num_ports; port++)
 		if (((ports | aneg) & BIT_ULL(port)) &&
+		    priv->ports[port].phy &&
 		    priv->ports[port].sfi_configured)
 			phy_startup(priv->ports[port].phy);
 
@@ -2502,7 +2706,8 @@ static int do_sparx5_rate(struct cmd_tbl *cmdtp, int flag, int argc,
 
 	for (port = 0; port < priv->data->num_ports; port++)
 		if (ports & BIT_ULL(port))
-			printf("Port %d: %u Mb/s, host FEC %s, %s\n", port, speed,
+			printf("Port %d: %u Mb/s, %sFEC %s, %s\n", port, speed,
+			       priv->ports[port].phy ? "host " : "",
 			       priv->ports[port].host_fec == SPX5_FEC_KR ?
 			       "clause 74" : "none",
 			       sparx5_port_has_link(priv, port, NULL) ?
@@ -2512,22 +2717,23 @@ static int do_sparx5_rate(struct cmd_tbl *cmdtp, int flag, int argc,
 }
 
 U_BOOT_CMD(sparx5_rate, 3, 0, do_sparx5_rate,
-	   "change BaseR ports' rate, with their LAN8044 channels",
+	   "change BaseR ports' rate, and a LAN8044 port's PHY with it",
 	   "<chip-ports> <1000|10000|25000>\n"
 	   "    <chip-ports> is one port, a range or a list: 56, 56-59,\n"
-	   "    56,58,60-63. Reconfigures both ends of the host link and the\n"
-	   "    PHY's line side now: the Sparx5 device and PCS (DEV2G5 at 1G,\n"
-	   "    the 10G/25G device above), SerDes, calendar slot and host FEC,\n"
-	   "    and the LAN8044 channel. Every PHY in the list is configured\n"
-	   "    before any switch port, with one shared link wait, so change\n"
-	   "    all the ports of a LAN8044 package together.\n"
-	   "    Host FEC, line media and line FEC take the new rate's\n"
-	   "    defaults, as the probe would have given them: clause 74 on the\n"
-	   "    host and RS-FEC on the line at 25G, none below; the line media\n"
-	   "    is the module's, for the new rate. Back at the devicetree's\n"
-	   "    rate, its settings return. The link partner must be set to\n"
-	   "    the same rate. Lasts until reboot, which restores the\n"
-	   "    devicetree's rate.\n");
+	   "    56,58,60-63. Reconfigures the ports now: the Sparx5 device and\n"
+	   "    PCS (DEV2G5 at 1G, the 10G/25G device above), SerDes, calendar\n"
+	   "    slot and FEC, and for a port with a LAN8044 both sides of its\n"
+	   "    PHY channel. Every PHY in the list is configured before any\n"
+	   "    switch port, with one shared link wait, so change all the\n"
+	   "    ports of a LAN8044 package together.\n"
+	   "    The settings take the new rate's defaults, as the probe would\n"
+	   "    have given them. The FEC is clause 74 at 25G and none below:\n"
+	   "    a LAN8044 port's host side's, whose line takes RS-FEC at 25G\n"
+	   "    and the module's media for the new rate; a port without a\n"
+	   "    PHY, an SFP cage on the SerDes, runs it on its line. Back at\n"
+	   "    the devicetree's rate, its settings return. The link partner\n"
+	   "    must be set to the same rate. Lasts until reboot, which\n"
+	   "    restores the devicetree's rate.\n");
 #endif /* CONFIG_CMD_SPARX5_DEBUG */
 
 /* Bounded wait for both ends of a host link to finish negotiating */
@@ -3455,9 +3661,17 @@ static int do_sparx5_aneg(struct cmd_tbl *cmdtp, int flag, int argc,
 
 			if (!(ports & BIT_ULL(port)))
 				continue;
+			/* A cage on the SerDes at 1G: clause 37, applied now */
+			if (!p->phy && p->mac_type == IF_SFI &&
+			    p->bandwidth == SPEED_1000) {
+				p->line_aneg = on;
+				p->sfi_configured = false;
+				sparx5_port_init(priv, port);
+				continue;
+			}
 			if (!sparx5_line_aneg_eligible(priv, port) ||
 			    !p->phy_configured) {
-				printf("Port %d: no line negotiation (needs a started 10G or 25G LAN8044 port with a DAC)\n",
+				printf("Port %d: no line negotiation (needs a 1G cage on the SerDes, or a started 10G or 25G LAN8044 port with a DAC)\n",
 				       port);
 				return CMD_RET_FAILURE;
 			}
@@ -3514,7 +3728,7 @@ static int do_sparx5_aneg(struct cmd_tbl *cmdtp, int flag, int argc,
 }
 
 U_BOOT_CMD(sparx5_aneg, 3, 0, do_sparx5_aneg,
-	   "negotiate or show a 10G/25G port's host link and line",
+	   "negotiate or show a 10G/25G LAN8044 port's host link and line",
 	   "<chip-ports> [status|on|off|train|no-training|no-training-nofec|line|line-off]\n"
 	   "    <chip-ports> as sparx5_rate.\n"
 	   "    The host link between a 10G or 25G port and its LAN8044\n"
@@ -3549,7 +3763,11 @@ U_BOOT_CMD(sparx5_aneg, 3, 0, do_sparx5_aneg,
 	   "    reboot.\n"
 	   "    Negotiating starts the PHY's MCU if it is not running, which\n"
 	   "    resets the package, so every port of that package is\n"
-	   "    configured again.\n");
+	   "    configured again.\n"
+	   "    A cage on the SerDes without a PHY negotiates 1000BASE-X with\n"
+	   "    clause 37 at 1G (line:an), except with a 1000BASE-T module;\n"
+	   "    microchip,line-aneg = \"off\" keeps it forced (line:fixed).\n"
+	   "    line and line-off set that and apply it now, until reboot.\n");
 #endif /* CONFIG_CMD_SPARX5_DEBUG */
 
 bool sparx5_port_phy_is_lan8044(struct sparx5_private *priv, int port)
@@ -3773,6 +3991,28 @@ U_BOOT_CMD(sparx5_txtest, 6, 0, do_sparx5_txtest,
 	   "    the wire -- that is the point of the command.\n");
 #endif /* CONFIG_CMD_SPARX5_DEBUG */
 
+/*
+ * An SFP cage straight on the SerDes, from the port's "sfp" node as Linux
+ * has it: the transmitter disable, held asserted until the port is brought
+ * up at network start, the module's presence, and the I2C bus to its ID
+ * EEPROM. All are optional.
+ */
+static void sparx5_port_sfp_parse(struct sparx5_phy_port *p, ofnode node)
+{
+	struct ofnode_phandle_args args, bus;
+
+	if (ofnode_parse_phandle_with_args(node, "sfp", NULL, 0, 0, &args))
+		return;
+	gpio_request_by_name_nodev(args.node, "tx-disable-gpios", 0,
+				   &p->sfp_tx_disable,
+				   GPIOD_IS_OUT | GPIOD_IS_OUT_ACTIVE);
+	gpio_request_by_name_nodev(args.node, "mod-def0-gpios", 0,
+				   &p->sfp_present, GPIOD_IS_IN);
+	if (!ofnode_parse_phandle_with_args(args.node, "i2c-bus", NULL, 0, 0,
+					    &bus))
+		p->sfp_i2c = bus.node;
+}
+
 static int sparx5_probe(struct udevice *dev)
 {
 	u32 serdes_args[SERDES_ARG_MAX];
@@ -3888,6 +4128,7 @@ static int sparx5_probe(struct udevice *dev)
 
 		priv->ports[i].active = true;
 		priv->ports[i].label = ofnode_read_string(node, "label");
+		sparx5_port_sfp_parse(&priv->ports[i], node);
 		priv->ports[i].phy_addr = phy_addr;
 		priv->ports[i].bus = bus;
 
@@ -3903,7 +4144,10 @@ static int sparx5_probe(struct udevice *dev)
 		/*
 		 * The host side's FEC, for a BaseR port. Both ends of the
 		 * internal link have to run the same code, and the PHY's side
-		 * is configured separately.
+		 * is configured separately. A port without a PHY, an SFP cage
+		 * on the SerDes, runs it on the line instead, with the same
+		 * defaults and the same property, and its link partner has to
+		 * match it.
 		 *
 		 * Clause 74 by default at 25G, which is what the mode matrix
 		 * specifies for the host side and what clause-73 negotiation

@@ -13,6 +13,81 @@
 		pins = "GPIO_52", "GPIO_53";
 		function = "miim3";
 	};
+
+	/*
+	 * The SFP28 cages' I2C mux: the controller's clock goes out on one
+	 * pin per cage, GPIO 35, 36, 50 and 51 for cages 60 to 63, the pin
+	 * driven high selecting its cage. Idle, all four are low.
+	 */
+	i2cmux_pins_i: i2cmux-pins {
+		pins = "GPIO_35", "GPIO_36", "GPIO_50", "GPIO_51";
+		function = "twi_scl_m";
+		output-low;
+	};
+
+	i2cmux_s29: i2cmux-0-pins {
+		pins = "GPIO_35";
+		function = "twi_scl_m";
+		output-high;
+	};
+
+	i2cmux_s30: i2cmux-1-pins {
+		pins = "GPIO_36";
+		function = "twi_scl_m";
+		output-high;
+	};
+
+	i2cmux_s31: i2cmux-2-pins {
+		pins = "GPIO_50";
+		function = "twi_scl_m";
+		output-high;
+	};
+
+	i2cmux_s32: i2cmux-3-pins {
+		pins = "GPIO_51";
+		function = "twi_scl_m";
+		output-high;
+	};
+};
+
+&i2c0 {
+	status = "okay";
+};
+
+&i2c0_imux {
+	compatible = "i2c-mux-pinctrl";
+	status = "okay";
+	pinctrl-names = "i2c_sfp1", "i2c_sfp2", "i2c_sfp3", "i2c_sfp4",
+			"idle";
+	pinctrl-0 = <&i2cmux_s29>;
+	pinctrl-1 = <&i2cmux_s30>;
+	pinctrl-2 = <&i2cmux_s31>;
+	pinctrl-3 = <&i2cmux_s32>;
+	pinctrl-4 = <&i2cmux_pins_i>;
+
+	i2c_sfp1: i2c@0 {
+		reg = <0>;
+		#address-cells = <1>;
+		#size-cells = <0>;
+	};
+
+	i2c_sfp2: i2c@1 {
+		reg = <1>;
+		#address-cells = <1>;
+		#size-cells = <0>;
+	};
+
+	i2c_sfp3: i2c@2 {
+		reg = <2>;
+		#address-cells = <1>;
+		#size-cells = <0>;
+	};
+
+	i2c_sfp4: i2c@3 {
+		reg = <3>;
+		#address-cells = <1>;
+		#size-cells = <0>;
+	};
 };
 
 &mdio3 {
@@ -24,6 +99,50 @@
 	};
 };
 
+/*
+ * Serial GPIO controller 2 carries the SFP28 cages' signals, three bits per
+ * port on ports 28 to 31, one per cage: as outputs, bit 0 the transmitter
+ * disable, inverted on the board, so driving it high turns the transmitter
+ * on; as inputs, bit 0 loss of signal and bit 1 the module's presence, low
+ * with a module fitted. Ports 0 and 16 to 18 are enabled as the reference
+ * software has them.
+ */
+&sgpio2 {
+	status = "okay";
+	mscc,sgpio-ports = <0xf0070001>;
+	ngpios = <96>;
+};
+
+/ {
+	sfp_eth60: sfp-eth60 {
+		compatible = "sff,sfp";
+		i2c-bus = <&i2c_sfp1>;
+		tx-disable-gpios = <&sgpio2 28 GPIO_ACTIVE_LOW>;
+		mod-def0-gpios = <&sgpio2 60 GPIO_ACTIVE_LOW>;
+	};
+
+	sfp_eth61: sfp-eth61 {
+		compatible = "sff,sfp";
+		i2c-bus = <&i2c_sfp2>;
+		tx-disable-gpios = <&sgpio2 29 GPIO_ACTIVE_LOW>;
+		mod-def0-gpios = <&sgpio2 61 GPIO_ACTIVE_LOW>;
+	};
+
+	sfp_eth62: sfp-eth62 {
+		compatible = "sff,sfp";
+		i2c-bus = <&i2c_sfp3>;
+		tx-disable-gpios = <&sgpio2 30 GPIO_ACTIVE_LOW>;
+		mod-def0-gpios = <&sgpio2 62 GPIO_ACTIVE_LOW>;
+	};
+
+	sfp_eth63: sfp-eth63 {
+		compatible = "sff,sfp";
+		i2c-bus = <&i2c_sfp4>;
+		tx-disable-gpios = <&sgpio2 31 GPIO_ACTIVE_LOW>;
+		mod-def0-gpios = <&sgpio2 63 GPIO_ACTIVE_LOW>;
+	};
+};
+
 &switch {
 	status = "okay";
 	ethernet-ports {
@@ -32,6 +151,43 @@
 			label = "NPI";
 			phy-handle = <&phy0>;
 			phys = <IF_SGMII FA_SERDES_TYPE_6G 0>; // type serdes serdes#
+		};
+
+		/*
+		 * The four SFP28 cages, straight on the Sparx5's 25G SerDes
+		 * with no PHY between: the port reads its link from its own
+		 * PCS.
+		 */
+		port60: port@60 {
+			reg = <60>;
+			label = "SFP0";
+			microchip,bandwidth = <25000>;
+			phys = <IF_SFI FA_SERDES_TYPE_25G 29>;
+			sfp = <&sfp_eth60>;
+		};
+
+		port61: port@61 {
+			reg = <61>;
+			label = "SFP1";
+			microchip,bandwidth = <25000>;
+			phys = <IF_SFI FA_SERDES_TYPE_25G 30>;
+			sfp = <&sfp_eth61>;
+		};
+
+		port62: port@62 {
+			reg = <62>;
+			label = "SFP2";
+			microchip,bandwidth = <25000>;
+			phys = <IF_SFI FA_SERDES_TYPE_25G 31>;
+			sfp = <&sfp_eth62>;
+		};
+
+		port63: port@63 {
+			reg = <63>;
+			label = "SFP3";
+			microchip,bandwidth = <25000>;
+			phys = <IF_SFI FA_SERDES_TYPE_25G 32>;
+			sfp = <&sfp_eth63>;
 		};
 	};
 };

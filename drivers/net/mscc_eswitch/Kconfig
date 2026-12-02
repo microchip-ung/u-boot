@@ -49,6 +49,7 @@ config MSCC_SPARX5_SWITCH
 	bool "Sparx5 switch driver"
 	depends on DM_ETH && ARCH_SPARX5
 	select PHYLIB
+	select SFP_ID
 	help
 	  This driver supports the Sparx5 network switch device.
 
@@ -74,5 +75,6 @@ config MSCC_LAN969X_SWITCH
 	bool "LAN966X switch driver"
 	depends on DM_ETH && ARCH_LAN969X
 	select PHYLIB
+	select SFP_ID
 	help
 	  This driver supports the LAN969X network switch device.

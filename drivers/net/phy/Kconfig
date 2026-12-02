@@ -227,6 +227,7 @@ config PHY_MICROCHIP_LAN80XX
 	bool "Microchip LAN80XX (Malibu-25/LAN8044) 1G/10G/25G PHY support"
 	depends on PHY_MICROCHIP
 	select PHYLIB_10G
+	select SFP_ID
 	help
 	  Support for the Microchip LAN8044 (Malibu-25) quad-port
 	  1G/10G/25G PHY at a forced speed: chip identification, PCS/SerDes/

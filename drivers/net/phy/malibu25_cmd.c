@@ -9,6 +9,7 @@
 #include <command.h>
 #include <errno.h>
 #include <phy.h>
+#include <sfp_id.h>
 #include <linux/bitops.h>
 #include <linux/delay.h>
 #include <linux/mdio.h>
@@ -2266,19 +2267,6 @@ static int do_malibu_status(struct cmd_tbl *cmdtp, int flag, int argc,
 	return malibu_ports_end(&it);
 }
 
-/* Trailing spaces trimmed, unprintable bytes shown as '.' */
-static void malibu_sfp_str(const char *what, const u8 *b, int len)
-{
-	int end = len;
-
-	while (end > 0 && (b[end - 1] == ' ' || !b[end - 1]))
-		end--;
-	printf("  %-8s \"", what);
-	for (int i = 0; i < end; i++)
-		putc(b[i] >= 0x20 && b[i] < 0x7f ? b[i] : '.');
-	printf("\"\n");
-}
-
 static const char * const malibu_media_names[] = {
 	[MALIBU25_MEDIA_SR]		= "sr",
 	[MALIBU25_MEDIA_DAC]		= "dac",
@@ -2292,7 +2280,7 @@ static const char * const malibu_media_names[] = {
 static void malibu_sfp_info(struct phy_device *phydev)
 {
 	static const int speeds[] = { SPEED_1000, SPEED_10000, SPEED_25000 };
-	u8 id[96];
+	u8 id[SFP_ID_INFO_LEN];
 	int ret;
 
 	ret = malibu25_sfp_read(phydev, MALIBU25_SFP_EEPROM, 0, id,
@@ -2302,14 +2290,7 @@ static void malibu_sfp_info(struct phy_device *phydev)
 		return;
 	}
 
-	printf("  id 0x%02x  connector 0x%02x  rate %u Mb/s  copper length %u m\n",
-	       id[0], id[2], id[12] * 100, id[18]);
-	printf("  compliance %02x %02x %02x %02x %02x %02x %02x %02x  ext 0x%02x\n",
-	       id[3], id[4], id[5], id[6], id[7], id[8], id[9], id[10], id[36]);
-	malibu_sfp_str("vendor", &id[20], 16);
-	malibu_sfp_str("part", &id[40], 16);
-	malibu_sfp_str("rev", &id[56], 4);
-	malibu_sfp_str("serial", &id[68], 16);
+	sfp_id_print(id);
 
 	/* What the switch would configure the line side for, at each rate */
 	printf("  media   ");
