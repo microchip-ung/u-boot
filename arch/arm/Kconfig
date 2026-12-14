@@ -1535,18 +1535,19 @@ config TARGET_LAN966X
 	  Support for Microchip LAN966X reference board platform. It supports
 	  2Gb DDR, and a A7 core.
 
-config TARGET_LAN969X
-	bool "Support Microchip LAN969X platform"
+config ARCH_LAN969X
+	bool "Microchip LAN969x SoCs"
 	select ARM64
 	select ARCH_SUPPORT_TFABOOT
-	select BOARD_LATE_INIT
 	select DM
 	select DM_SERIAL
 	select OF_CONTROL
 	imply CMD_DM
-	  help
-	  Support for Microchip LAN969X reference board platform. It supports
-	  2Gb DDR, and a A53 core.
+	help
+	  Support for the Microchip LAN969x SoCs, with an A53 core, booted
+	  by TF-A. The board is chosen in arch/arm/mach-lan969x/Kconfig;
+	  SoC-level drivers and the machine directory depend on this rather
+	  than on any one board.
 
 config TARGET_POPLAR
 	bool "Support Poplar 96boards Enterprise Edition Platform"
@@ -1918,13 +1919,15 @@ config TARGET_TEN64
 	  Support for Traverse Technologies Ten64 board, based
 	  on NXP LS1088A.
 
-config TARGET_SPARX5
-	bool "Support Microchip Sparx5 platform"
+config ARCH_SPARX5
+	bool "Microchip Sparx5 SoCs"
 	select ARM64
 	select ARMV8_SET_SMPEN
 	select ARMV8_MULTIENTRY
 	select ARMV8_SPIN_TABLE
+	select ARCH_EARLY_INIT_R
 	select ARCH_MISC_INIT
+	select ENABLE_ARM_SOC_BOOT0_HOOK
 	select GICV3
 	select DM
 	select DM_GPIO
@@ -1932,9 +1935,11 @@ config TARGET_SPARX5
 	select OF_CONTROL
 	select SYS_NS16550
 	imply CMD_DM
-	  help
-	  Support for Microchip Sparx5 reference board platform. It supports
-	  2Gb DDR, and 2 A53 cores.
+	help
+	  Support for the Microchip Sparx5 SoCs (VSC7546 to VSC7558), with
+	  two A53 cores. The board is chosen in arch/arm/mach-sparx5/Kconfig;
+	  SoC-level drivers and the machine directory depend on this rather
+	  than on any one board.
 
 config ARCH_UNIPHIER
 	bool "Socionext UniPhier SoCs"
@@ -2272,6 +2277,8 @@ source "arch/arm/mach-keystone/Kconfig"
 
 source "arch/arm/mach-kirkwood/Kconfig"
 
+source "arch/arm/mach-lan969x/Kconfig"
+
 source "arch/arm/mach-lpc32xx/Kconfig"
 
 source "arch/arm/mach-mvebu/Kconfig"
@@ -2327,6 +2334,8 @@ source "arch/arm/mach-s5pc1xx/Kconfig"
 source "arch/arm/mach-snapdragon/Kconfig"
 
 source "arch/arm/mach-socfpga/Kconfig"
+
+source "arch/arm/mach-sparx5/Kconfig"
 
 source "arch/arm/mach-sti/Kconfig"
 
@@ -2402,8 +2411,6 @@ source "board/hisilicon/poplar/Kconfig"
 source "board/isee/igep003x/Kconfig"
 source "board/kontron/sl28/Kconfig"
 source "board/microchip/lan966x/Kconfig"
-source "board/mscc/sparx5/Kconfig"
-source "board/microchip/lan969x/Kconfig"
 source "board/myir/mys_6ulx/Kconfig"
 source "board/samsung/common/Kconfig"
 source "board/siemens/common/Kconfig"

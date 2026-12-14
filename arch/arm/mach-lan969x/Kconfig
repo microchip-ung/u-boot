@@ -1,0 +1,36 @@
+# SPDX-License-Identifier: GPL-2.0+
+
+if ARCH_LAN969X
+
+choice
+	prompt "LAN969x board"
+	default TARGET_LAN969X
+
+config TARGET_LAN969X
+	bool "Microchip LAN969x boards"
+	select BOARD_LATE_INIT
+	help
+	  Microchip's LAN969x boards: the Sunrise FPGA board, the EV23X71A,
+	  the EV89P81A, the EV09P11A and the pcb10001, told apart at boot.
+	  They support 2Gb DDR, and an A53 core.
+
+endchoice
+
+config SYS_SOC
+	default "lan969x"
+
+config SYS_CONFIG_NAME
+	default "lan969x"
+
+config TARGET_LAN969X_SRAM
+	bool "Enable lan969x target for running in SRAM only"
+	default n
+	help
+	  Build an image that runs from the LAN969x's on-chip SRAM only,
+	  for a board without DDR: U-Boot takes the SRAM as its memory, and
+	  board detection takes the board to be the EV09P11A, the board
+	  this is used on.
+
+source "board/microchip/lan969x/Kconfig"
+
+endif

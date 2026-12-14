@@ -45,6 +45,7 @@ struct sparx5_serdes_macro {
 	phy_interface_t portmode;
 	int speed;
 	enum phy_media media;
+	bool kr64;	/* 25G in the 64-bit interface mode, for training */
 };
 
 struct sparx5_serdes_ops {
@@ -65,5 +66,19 @@ void sparx5_serdes_port_init(struct sparx5_serdes_phy *phy, u32 mac_type);
 void *sparx5_serdes_probe(struct udevice *dev);
 struct sparx5_serdes_phy *sparx5_serdes_phy_get(void *data, u32 serdes_type, u32 serdes_idx);
 int sparx5_serdes_reset(struct sparx5_serdes_phy *phy);
+void __iomem *sparx5_serdes_kr_base(void *data, u32 dev25g_idx);
+int sparx5_serdes_kr_tap_get(struct sparx5_serdes_phy *phy, u32 *tap_dly,
+			     u32 *tap_adv, u32 *ampl);
+int sparx5_serdes_kr_tap_set(struct sparx5_serdes_phy *phy, u32 tap_dly,
+			     u32 tap_adv, u32 ampl);
+int sparx5_serdes_kr64(struct sparx5_serdes_phy *phy, bool on);
+
+/*
+ * Call order matters: media, then speed, then mode. The per-speed preset is
+ * selected when the configuration runs, and the mode is what runs it.
+ */
+int sparx5_serdes_set_media(struct sparx5_serdes_phy *phy, enum phy_media media);
+int sparx5_serdes_set_speed(struct sparx5_serdes_phy *phy, int speed);
+int sparx5_serdes_set_mode(struct sparx5_serdes_phy *phy, int submode);
 
 #endif /* _SPARX5_SERDES_H_ */

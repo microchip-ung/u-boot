@@ -135,6 +135,7 @@ enum sparx5_sd25g28_mode_preset_type {
 	SPX5_SD25G28_MODE_PRESET_5000,
 	SPX5_SD25G28_MODE_PRESET_SD_2G5,
 	SPX5_SD25G28_MODE_PRESET_1000BASEX,
+	SPX5_SD25G28_MODE_PRESET_25000_KR,
 };
 
 enum sparx5_sd10g28_mode_preset_type {
@@ -594,6 +595,31 @@ static struct sparx5_sd25g28_mode_preset mode_presets_25g[] = {
 		.dfe_tap            = 0,
 		.tx_tap_dly         = 0,
 		.tx_tap_adv         = 0,
+	},	{ /* SPX5_SD25G28_MODE_PRESET_25000_KR: 25G with a 64-bit interface */
+		.bitwidth           = 64,
+		.tx_pre_div         = 0,
+		.fifo_ck_div        = 2,
+		.pre_divsel         = 1,
+		.vco_div_mode       = 0,
+		.sel_div            = 15,
+		.ck_bitwidth        = 0,
+		.subrate            = 0,
+		.com_txcal_en       = 0,
+		.com_tx_reserve_msb = (0x26 << 1),
+		.com_tx_reserve_lsb = 0xf0,
+		.cfg_itx_ipcml_base = 0,
+		.tx_reserve_msb     = 0xcc,
+		.tx_reserve_lsb     = 0xfe,
+		.bw                 = 3,
+		.rxterm             = 0,
+		.dfe_enable         = 1,
+		.dfe_tap            = 0x1f,
+		.txmargin           = 1,
+		.cfg_ctle_rstn      = 1,
+		.r_dfe_rstn         = 1,
+		.cfg_pi_bw_3_0      = 0,
+		.tx_tap_dly         = 8,
+		.tx_tap_adv         = 0xc,
 	},
 };
 
@@ -737,7 +763,9 @@ static int sparx5_sd10g25_get_mode_preset(struct sparx5_serdes_macro *macro,
 {
 	switch (macro->serdesmode) {
 	case SPX5_SD_MODE_SFI:
-		if (macro->speed == SPEED_25000)
+		if (macro->speed == SPEED_25000 && macro->kr64)
+			*mode = mode_presets_25g[SPX5_SD25G28_MODE_PRESET_25000_KR];
+		else if (macro->speed == SPEED_25000)
 			*mode = mode_presets_25g[SPX5_SD25G28_MODE_PRESET_25000];
 		else if (macro->speed == SPEED_10000)
 			*mode = mode_presets_25g[SPX5_SD25G28_MODE_PRESET_10000];
@@ -1136,6 +1164,11 @@ static int sparx5_cmu_cfg(struct sparx5_serdes_private *priv, u32 cmu_idx)
 {
 	void __iomem *cmu_tgt, *cmu_cfg_tgt;
 	u32 spd10g = 1;
+	int err;
+
+	/* Configure each CMU once, as a repeat reset interrupts the lanes already using it */
+	if (priv->cmu_cfg_done & BIT(cmu_idx))
+		return 0;
 
 	if (cmu_idx == 1 || cmu_idx == 4 || cmu_idx == 7 ||
 	    cmu_idx == 10 || cmu_idx == 13) {
@@ -1145,7 +1178,11 @@ static int sparx5_cmu_cfg(struct sparx5_serdes_private *priv, u32 cmu_idx)
 	cmu_tgt = sdx5_inst_get(priv, TARGET_SD_CMU, cmu_idx);
 	cmu_cfg_tgt = sdx5_inst_get(priv, TARGET_SD_CMU_CFG, cmu_idx);
 
-	return sparx5_cmu_apply_cfg(priv, cmu_idx, cmu_tgt, cmu_cfg_tgt, spd10g);
+	err = sparx5_cmu_apply_cfg(priv, cmu_idx, cmu_tgt, cmu_cfg_tgt, spd10g);
+	if (!err)
+		priv->cmu_cfg_done |= BIT(cmu_idx);
+
+	return err;
 }
 
 /* Map of 6G/10G serdes mode and index to CMU index. */
@@ -1206,6 +1243,8 @@ static void sparx5_serdes_cmu_power_off(struct sparx5_serdes_private *priv)
 {
 	void __iomem *cmu_inst, *cmu_cfg_inst;
 	int i;
+
+	priv->cmu_cfg_done = 0;
 
 	/* Power down each CMU */
 	for (i = 0; i < priv->data->consts.cmu_max; i++) {
@@ -2367,7 +2406,13 @@ static int sparx5_serdes_power_off(struct sparx5_serdes_phy *phy)
 	return sparx5_serdes_power_save(macro, true);
 }
 
-static int sparx5_serdes_set_mode(struct sparx5_serdes_phy *phy, int submode)
+/*
+ * BaseR carries its rate in the speed rather than in the interface mode, so
+ * 10GBASER covers 5G, 10G and 25G and there is deliberately no 25GBASER case
+ * here. The caller sets the speed first -- see sparx5_serdes_set_speed() --
+ * because the per-speed preset is chosen when the configuration runs.
+ */
+int sparx5_serdes_set_mode(struct sparx5_serdes_phy *phy, int submode)
 {
 	struct sparx5_serdes_macro *macro;
 
@@ -2379,11 +2424,56 @@ static int sparx5_serdes_set_mode(struct sparx5_serdes_phy *phy, int submode)
 	case PHY_INTERFACE_MODE_10GBASER:
 		macro = phy->data;
 		macro->portmode = submode;
-		sparx5_serdes_config(macro);
-		return 0;
+		return sparx5_serdes_config(macro);
 	default:
 		return -EINVAL;
 	}
+}
+
+/*
+ * Media and speed are recorded on the macro and consumed by the next
+ * configuration pass, so both must be set before the mode is. Reconfiguring
+ * here when a mode is already established mirrors the Linux driver, and is
+ * what makes a speed change take effect on a running lane.
+ */
+int sparx5_serdes_set_media(struct sparx5_serdes_phy *phy, enum phy_media media)
+{
+	struct sparx5_serdes_macro *macro = phy->data;
+
+	if (media == macro->media)
+		return 0;
+
+	macro->media = media;
+	if (macro->serdesmode == SPX5_SD_MODE_NONE)
+		return 0;
+
+	return sparx5_serdes_config(macro);
+}
+
+int sparx5_serdes_set_speed(struct sparx5_serdes_phy *phy, int speed)
+{
+	struct sparx5_serdes_macro *macro = phy->data;
+
+	/*
+	 * A lane can only reach the rate its macro is built for: the 6G
+	 * SerDes stop at 5G and the 10G ones at 10G, so only indices from
+	 * SPX5_SERDES_25G_START can be asked for 25G.
+	 */
+	if (macro->priv->data->type == SPX5_TARGET_SPARX5) {
+		if (macro->sidx < SPX5_SERDES_10G_START && speed > SPEED_5000)
+			return -EINVAL;
+		if (macro->sidx < SPX5_SERDES_25G_START && speed > SPEED_10000)
+			return -EINVAL;
+	}
+
+	if (speed == macro->speed)
+		return 0;
+
+	macro->speed = speed;
+	if (macro->serdesmode == SPX5_SD_MODE_NONE)
+		return 0;
+
+	return sparx5_serdes_config(macro);
 }
 
 int sparx5_serdes_reset(struct sparx5_serdes_phy *phy)
@@ -2531,6 +2621,14 @@ static struct sparx5_serdes_io_resource sparx5_serdes_iomap[] =  {
 	{ TARGET_SD25G_LANE + 5,  0x4b8000 }, /* 0x610cc0000: sd25g_lane_5 */
 	{ TARGET_SD25G_LANE + 6,  0x4c0000 }, /* 0x610cc8000: sd25g_lane_6 */
 	{ TARGET_SD25G_LANE + 7,  0x4c8000 }, /* 0x610cd0000: sd25g_lane_7 */
+	{ TARGET_SD10G_KR + 0,    0x510000 }, /* 0x610d18000: sd10g_kr_12 */
+	{ TARGET_SD10G_KR + 1,    0x518000 }, /* 0x610d20000: sd10g_kr_13 */
+	{ TARGET_SD10G_KR + 2,    0x520000 }, /* 0x610d28000: sd10g_kr_14 */
+	{ TARGET_SD10G_KR + 3,    0x528000 }, /* 0x610d30000: sd10g_kr_15 */
+	{ TARGET_SD10G_KR + 4,    0x530000 }, /* 0x610d38000: sd10g_kr_16 */
+	{ TARGET_SD10G_KR + 5,    0x538000 }, /* 0x610d40000: sd10g_kr_17 */
+	{ TARGET_SD10G_KR + 6,    0x540000 }, /* 0x610d48000: sd10g_kr_18 */
+	{ TARGET_SD10G_KR + 7,    0x548000 }, /* 0x610d50000: sd10g_kr_19 */
 	{ TARGET_SD_LANE + 17,    0x550000 }, /* 0x610d58000: sd_lane_17 */
 	{ TARGET_SD_LANE + 18,    0x558000 }, /* 0x610d60000: sd_lane_18 */
 	{ TARGET_SD_LANE + 19,    0x560000 }, /* 0x610d68000: sd_lane_19 */
@@ -2680,6 +2778,217 @@ void *sparx5_serdes_probe(struct udevice *dev)
 	return serdes;
 }
 
+/*
+ * The clause-73/72 block of a 25G port, by its DEV25G index (chip port - 56).
+ * NULL where the block is not mapped, which is every lan969x port.
+ */
+void __iomem *sparx5_serdes_kr_base(void *data, u32 dev25g_idx)
+{
+	struct sparx5_serdes_private *serdes = data;
+
+	if (dev25g_idx >= 8)
+		return NULL;
+	return serdes->regs[TARGET_SD10G_KR + dev25g_idx];
+}
+
+/*
+ * The transmit amplitude as clause-72 training steps it: one code over the
+ * driver current base (IPDRIVER) and its fine tuning (VC_DRIVER), as the
+ * reference maps them. A code above 101 maps to nothing.
+ */
+static void sparx5_kr_ampcode_2_drv(u32 code, u32 *ipdriver, u32 *vcdriver)
+{
+	static const struct {
+		u8 below, ipdriver, offset;
+	} map[] = {
+		{ 16, 6, 0 }, { 32, 5, 16 }, { 46, 7, 30 }, { 58, 4, 42 },
+		{ 69, 3, 53 }, { 79, 2, 63 }, { 88, 0, 72 }, { 102, 1, 86 },
+	};
+	int i;
+
+	*ipdriver = 0;
+	*vcdriver = 0;
+	for (i = 0; i < ARRAY_SIZE(map); i++) {
+		if (code < map[i].below) {
+			*ipdriver = map[i].ipdriver;
+			*vcdriver = code - map[i].offset;
+			return;
+		}
+	}
+}
+
+static u32 sparx5_kr_drv_2_ampcode(u32 ipdriver, u32 vcdriver)
+{
+	/* The offset of each IPDRIVER value in the code above */
+	static const u8 offset[8] = { 72, 86, 63, 53, 42, 16, 0, 30 };
+
+	return offset[ipdriver & 7] + vcdriver;
+}
+
+/*
+ * A 25G lane's transmit taps, as clause-72 training reads and steps them:
+ * post-cursor (TAP_DLY, 0-31), pre-cursor (TAP_ADV, 0-15) and amplitude
+ * code. The amplitude's driver base is CMU_47's copy, reached through the
+ * register table index, which is where the reference's training reads and
+ * writes it; the lane's own LANE_01 copy keeps its preset.
+ */
+int sparx5_serdes_kr_tap_get(struct sparx5_serdes_phy *phy, u32 *tap_dly,
+			     u32 *tap_adv, u32 *ampl)
+{
+	struct sparx5_serdes_macro *macro = phy->data;
+	struct sparx5_serdes_private *priv = macro->priv;
+	u32 sd = macro->stpidx, val, ipdriver, vcdriver;
+
+	if (macro->serdestype != SPX5_SDT_25G)
+		return -EINVAL;
+
+	val = readl(sdx5_addr(priv->regs, SD25G_LANE_LANE_03(sd)));
+	*tap_dly = SD25G_LANE_LANE_03_LN_CFG_TAP_DLY_4_0_GET(val);
+	val = readl(sdx5_addr(priv->regs, SD25G_LANE_LANE_06(sd)));
+	*tap_adv = SD25G_LANE_LANE_06_LN_CFG_TAP_ADV_3_0_GET(val);
+
+	sdx5_rmw(SD25G_LANE_CMU_FF_REGISTER_TABLE_INDEX_SET(0xff),
+		 SD25G_LANE_CMU_FF_REGISTER_TABLE_INDEX, priv,
+		 SD25G_LANE_CMU_FF(sd));
+	val = readl(sdx5_addr(priv->regs, SD25G_LANE_CMU_47(sd)));
+	ipdriver = SD25G_LANE_CMU_47_L0_CFG_ITX_IPDRIVER_BASE_2_0_GET(val);
+	sdx5_rmw(SD25G_LANE_CMU_FF_REGISTER_TABLE_INDEX_SET(0),
+		 SD25G_LANE_CMU_FF_REGISTER_TABLE_INDEX, priv,
+		 SD25G_LANE_CMU_FF(sd));
+	val = readl(sdx5_addr(priv->regs, SD25G_LANE_LANE_00(sd)));
+	vcdriver = SD25G_LANE_LANE_00_LN_CFG_ITX_VC_DRIVER_3_0_GET(val);
+
+	*ampl = sparx5_kr_drv_2_ampcode(ipdriver, vcdriver);
+	return 0;
+}
+
+int sparx5_serdes_kr_tap_set(struct sparx5_serdes_phy *phy, u32 tap_dly,
+			     u32 tap_adv, u32 ampl)
+{
+	struct sparx5_serdes_macro *macro = phy->data;
+	struct sparx5_serdes_private *priv = macro->priv;
+	u32 sd = macro->stpidx, ipdriver, vcdriver;
+
+	if (macro->serdestype != SPX5_SDT_25G || tap_dly > 31 || tap_adv > 15)
+		return -EINVAL;
+
+	sparx5_kr_ampcode_2_drv(ampl, &ipdriver, &vcdriver);
+
+	sdx5_rmw(SD25G_LANE_CMU_FF_REGISTER_TABLE_INDEX_SET(0xff),
+		 SD25G_LANE_CMU_FF_REGISTER_TABLE_INDEX, priv,
+		 SD25G_LANE_CMU_FF(sd));
+	sdx5_rmw(SD25G_LANE_CMU_47_L0_CFG_ITX_IPDRIVER_BASE_2_0_SET(ipdriver),
+		 SD25G_LANE_CMU_47_L0_CFG_ITX_IPDRIVER_BASE_2_0, priv,
+		 SD25G_LANE_CMU_47(sd));
+	sdx5_rmw(SD25G_LANE_CMU_FF_REGISTER_TABLE_INDEX_SET(0),
+		 SD25G_LANE_CMU_FF_REGISTER_TABLE_INDEX, priv,
+		 SD25G_LANE_CMU_FF(sd));
+	sdx5_rmw(SD25G_LANE_LANE_00_LN_CFG_ITX_VC_DRIVER_3_0_SET(vcdriver),
+		 SD25G_LANE_LANE_00_LN_CFG_ITX_VC_DRIVER_3_0, priv,
+		 SD25G_LANE_LANE_00(sd));
+	sdx5_rmw(SD25G_LANE_LANE_03_LN_CFG_TAP_DLY_4_0_SET(tap_dly),
+		 SD25G_LANE_LANE_03_LN_CFG_TAP_DLY_4_0, priv,
+		 SD25G_LANE_LANE_03(sd));
+	sdx5_rmw(SD25G_LANE_LANE_06_LN_CFG_TAP_ADV_3_0_SET(tap_adv),
+		 SD25G_LANE_LANE_06_LN_CFG_TAP_ADV_3_0, priv,
+		 SD25G_LANE_LANE_06(sd));
+	sdx5_rmw(SD25G_LANE_LANE_07_LN_CFG_EN_DLY_SET(1) |
+		 SD25G_LANE_LANE_07_LN_CFG_EN_ADV_SET(1),
+		 SD25G_LANE_LANE_07_LN_CFG_EN_DLY |
+		 SD25G_LANE_LANE_07_LN_CFG_EN_ADV, priv,
+		 SD25G_LANE_LANE_07(sd));
+	return 0;
+}
+
+/*
+ * A 25G lane's 64-bit interface mode, which clause-72 training runs in at
+ * 25G. On, the next 25G configuration of the lane takes the 64-bit preset,
+ * and a lane at 25G already is configured again in it. Off moves a lane
+ * that is in it back to the 40-bit interface in place: the interface width,
+ * the FIFO clock dividers and the transmit and receive clock widths, with
+ * the transmitter and the CDR held in reset meanwhile.
+ */
+int sparx5_serdes_kr64(struct sparx5_serdes_phy *phy, bool on)
+{
+	struct sparx5_serdes_macro *macro = phy->data;
+	struct sparx5_serdes_private *priv = macro->priv;
+	u32 sd = macro->stpidx;
+
+	if (macro->serdestype != SPX5_SDT_25G)
+		return -EINVAL;
+
+	if (on) {
+		if (macro->kr64)
+			return 0;
+		macro->kr64 = true;
+		if (macro->serdesmode != SPX5_SD_MODE_SFI ||
+		    macro->speed != SPEED_25000)
+			return 0;
+		return sparx5_sd25g28_config(macro, false);
+	}
+
+	if (!macro->kr64)
+		return 0;
+	macro->kr64 = false;
+	if (macro->serdesmode != SPX5_SD_MODE_SFI ||
+	    macro->speed != SPEED_25000)
+		return 0;
+
+	sdx5_rmw(SD25G_LANE_CMU_FF_REGISTER_TABLE_INDEX_SET(0),
+		 SD25G_LANE_CMU_FF_REGISTER_TABLE_INDEX, priv,
+		 SD25G_LANE_CMU_FF(sd));
+	sdx5_rmw(SD25G_LANE_LANE_40_LN_R_CDR_RSTN_SET(1),
+		 SD25G_LANE_LANE_40_LN_R_CDR_RSTN, priv,
+		 SD25G_LANE_LANE_40(sd));
+	sdx5_rmw(SD25G_LANE_CMU_FF_REGISTER_TABLE_INDEX_SET(0xff),
+		 SD25G_LANE_CMU_FF_REGISTER_TABLE_INDEX, priv,
+		 SD25G_LANE_CMU_FF(sd));
+	sdx5_rmw(SD25G_LANE_CMU_01_CFG_TX_RSTB_15_8_SET(0),
+		 SD25G_LANE_CMU_01_CFG_TX_RSTB_15_8, priv,
+		 SD25G_LANE_CMU_01(sd));
+	sdx5_rmw(SD25G_LANE_CMU_00_CFG_TX_RSTB_7_0_SET(0),
+		 SD25G_LANE_CMU_00_CFG_TX_RSTB_7_0, priv,
+		 SD25G_LANE_CMU_00(sd));
+	sdx5_rmw(SD25G_LANE_CMU_1A_R_DWIDTHCTRL_2_0_SET
+		 (sd25g28_get_iw_setting(priv->dev, 40)),
+		 SD25G_LANE_CMU_1A_R_DWIDTHCTRL_2_0, priv,
+		 SD25G_LANE_CMU_1A(sd));
+	sdx5_rmw(SD25G_LANE_CMU_30_R_TXFIFO_CK_DIV_PMAD_2_0_SET(0) |
+		 SD25G_LANE_CMU_30_R_RXFIFO_CK_DIV_PMAD_2_0_SET(0),
+		 SD25G_LANE_CMU_30_R_TXFIFO_CK_DIV_PMAD_2_0 |
+		 SD25G_LANE_CMU_30_R_RXFIFO_CK_DIV_PMAD_2_0, priv,
+		 SD25G_LANE_CMU_30(sd));
+	sdx5_rmw(SD25G_LANE_CMU_FF_REGISTER_TABLE_INDEX_SET(0),
+		 SD25G_LANE_CMU_FF_REGISTER_TABLE_INDEX, priv,
+		 SD25G_LANE_CMU_FF(sd));
+	sdx5_rmw(SD25G_LANE_LANE_18_LN_CFG_RXDIV_SEL_2_0_SET(3),
+		 SD25G_LANE_LANE_18_LN_CFG_RXDIV_SEL_2_0, priv,
+		 SD25G_LANE_LANE_18(sd));
+	sdx5_rmw(SD25G_LANE_LANE_0C_LN_CFG_PMA_TX_CK_BITWIDTH_2_0_SET(3),
+		 SD25G_LANE_LANE_0C_LN_CFG_PMA_TX_CK_BITWIDTH_2_0, priv,
+		 SD25G_LANE_LANE_0C(sd));
+	sdx5_rmw(SD25G_LANE_LANE_40_LN_R_CDR_RSTN_SET(0),
+		 SD25G_LANE_LANE_40_LN_R_CDR_RSTN, priv,
+		 SD25G_LANE_LANE_40(sd));
+	sdx5_rmw(SD25G_LANE_LANE_40_LN_R_CDR_RSTN_SET(1),
+		 SD25G_LANE_LANE_40_LN_R_CDR_RSTN, priv,
+		 SD25G_LANE_LANE_40(sd));
+	sdx5_rmw(SD25G_LANE_CMU_FF_REGISTER_TABLE_INDEX_SET(0xff),
+		 SD25G_LANE_CMU_FF_REGISTER_TABLE_INDEX, priv,
+		 SD25G_LANE_CMU_FF(sd));
+	sdx5_rmw(SD25G_LANE_CMU_01_CFG_TX_RSTB_15_8_SET(0xff),
+		 SD25G_LANE_CMU_01_CFG_TX_RSTB_15_8, priv,
+		 SD25G_LANE_CMU_01(sd));
+	sdx5_rmw(SD25G_LANE_CMU_00_CFG_TX_RSTB_7_0_SET(0xff),
+		 SD25G_LANE_CMU_00_CFG_TX_RSTB_7_0, priv,
+		 SD25G_LANE_CMU_00(sd));
+	/* Back to the table index the lane registers are read through */
+	sdx5_rmw(SD25G_LANE_CMU_FF_REGISTER_TABLE_INDEX_SET(0),
+		 SD25G_LANE_CMU_FF_REGISTER_TABLE_INDEX, priv,
+		 SD25G_LANE_CMU_FF(sd));
+	return 0;
+}
+
 struct sparx5_serdes_phy *sparx5_serdes_phy_get(void *data, u32 serdes_type, u32 serdes_idx)
 {
 	struct sparx5_serdes_private *serdes = data;
@@ -2689,15 +2998,33 @@ struct sparx5_serdes_phy *sparx5_serdes_phy_get(void *data, u32 serdes_type, u32
 
 void sparx5_serdes_port_init(struct sparx5_serdes_phy *phy, u32 mac_type)
 {
+	phy_interface_t portmode;
+	int err;
+
 	switch (mac_type) {
 	case IF_SGMII:
 	case IF_SGMII_CISCO:
-		sparx5_serdes_set_mode(phy, PHY_INTERFACE_MODE_SGMII);
+		portmode = PHY_INTERFACE_MODE_SGMII;
 		break;
 	case IF_QSGMII:
-		sparx5_serdes_set_mode(phy, PHY_INTERFACE_MODE_QSGMII);
+		portmode = PHY_INTERFACE_MODE_QSGMII;
 		break;
 	default:
-		break;
+		return;
 	}
+
+	/*
+	 * Every mac_type handled here is a gigabit one, so the speed is not
+	 * carried in the port configuration. Setting it anyway leaves the
+	 * macro with a real rate rather than the -1 it is created with, which
+	 * is what the BaseR speeds will need.
+	 */
+	err = sparx5_serdes_set_media(phy, PHY_MEDIA_DEFAULT);
+	if (!err)
+		err = sparx5_serdes_set_speed(phy, SPEED_1000);
+	if (!err)
+		err = sparx5_serdes_set_mode(phy, portmode);
+	if (err)
+		printf("SerDes init failed for mac type %u: %d\n", mac_type,
+		       err);
 }

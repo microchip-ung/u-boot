@@ -239,6 +239,37 @@ int genphy_update_link(struct phy_device *phydev)
 	if (phydev->link && mii_reg & BMSR_LSTATUS)
 		return 0;
 
+	/*
+	 * A port with nothing attached reads the same as one still negotiating:
+	 * BMSR_LSTATUS and BMSR_ANEGCOMPLETE are both clear either way, and
+	 * nothing in BMSR distinguishes them at this instant. Waiting out the
+	 * full PHY_ANEG_TIMEOUT for each unconnected port of a switch is mostly
+	 * dead time, but giving up immediately reports a connected copper port
+	 * down -- measured here, such a port needs a little over two seconds to
+	 * raise either bit.
+	 *
+	 * So wait, but briefly: long enough for a port that is going to come up
+	 * to say so, short enough that a shelf of empty cages does not dominate
+	 * eth start. A port that answers here goes on to the full wait below,
+	 * which is what completes the negotiation.
+	 */
+	if (phydev->autoneg == AUTONEG_ENABLE &&
+	    !(mii_reg & BMSR_ANEGCOMPLETE) && !(mii_reg & BMSR_LSTATUS)) {
+		int i;
+
+		for (i = 0; i < PHY_SIGNAL_TIMEOUT / 50; i++) {
+			mdelay(50);
+			mii_reg = phy_read(phydev, MDIO_DEVAD_NONE, MII_BMSR);
+			if (mii_reg & (BMSR_ANEGCOMPLETE | BMSR_LSTATUS))
+				break;
+		}
+
+		if (!(mii_reg & (BMSR_ANEGCOMPLETE | BMSR_LSTATUS))) {
+			phydev->link = 0;
+			return 0;
+		}
+	}
+
 	if ((phydev->autoneg == AUTONEG_ENABLE) &&
 	    !(mii_reg & BMSR_ANEGCOMPLETE)) {
 		int i = 0;

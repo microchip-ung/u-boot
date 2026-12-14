@@ -54,6 +54,9 @@
 #define MIIM_VSC8514_GENERAL18		0x12
 #define MIIM_VSC8514_GENERAL19		0x13
 #define MIIM_VSC8514_GENERAL23		0x17
+#define MIIM_VSC8514_GPIO_CONTROL_2	0x0e
+#define MIIM_VSC8514_COMA_MODE		0x2000
+#define MIIM_VSC8514_COMA_OUTPUT	0x1000
 
 /* Vitesse VSC8514 gerenal purpose register 18 */
 #define MIIM_VSC8514_18G_QSGMII		0x80e0
@@ -232,9 +235,29 @@ static int vsc8514_config(struct phy_device *phydev)
 	phy_write(phydev, MDIO_DEVAD_NONE, MIIM_VSC8514_MAC_SERDES_CON, val);
 	phy_write(phydev, MDIO_DEVAD_NONE, PHY_EXT_PAGE_ACCESS, 0);
 
+	/* Release the shared coma mode: make COMA_MODE an output and drive it low */
+	phy_write(phydev, MDIO_DEVAD_NONE, PHY_EXT_PAGE_ACCESS,
+		  PHY_EXT_PAGE_ACCESS_GENERAL);
+	val = phy_read(phydev, MDIO_DEVAD_NONE, MIIM_VSC8514_GPIO_CONTROL_2);
+	val &= ~(MIIM_VSC8514_COMA_MODE | MIIM_VSC8514_COMA_OUTPUT);
+	phy_write(phydev, MDIO_DEVAD_NONE, MIIM_VSC8514_GPIO_CONTROL_2, val);
+	phy_write(phydev, MDIO_DEVAD_NONE, PHY_EXT_PAGE_ACCESS, 0);
+
 	genphy_config_aneg(phydev);
 
+	/* Mark the host side as set up, see vsc8514_startup() */
+	phydev->priv = phydev;
+
 	return 0;
+}
+
+static int vsc8514_startup(struct phy_device *phydev)
+{
+	/* Config is skipped for a PHY that is up, so set up the host side here once */
+	if (!phydev->priv)
+		vsc8514_config(phydev);
+
+	return vitesse_startup(phydev);
 }
 
 static int vsc8664_config(struct phy_device *phydev)
@@ -310,7 +333,7 @@ U_BOOT_PHY_DRIVER(vsc8514) = {
 	.mask = 0xffff0,
 	.features = PHY_GBIT_FEATURES,
 	.config = &vsc8514_config,
-	.startup = &vitesse_startup,
+	.startup = &vsc8514_startup,
 	.shutdown = &genphy_shutdown,
 };
 

@@ -8,13 +8,4 @@ config SYS_BOARD
 config SYS_VENDOR
 	default "mscc"
 
-config SYS_SOC
-	default "sparx5"
-
-config SYS_CONFIG_NAME
-	default "sparx5"
-
-config TEXT_BASE
-	default 0x35000000
-
 endif

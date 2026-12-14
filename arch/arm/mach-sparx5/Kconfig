@@ -1,0 +1,51 @@
+# SPDX-License-Identifier: (GPL-2.0+ OR MIT)
+
+if ARCH_SPARX5
+
+choice
+	prompt "Sparx5 board"
+	default TARGET_SPARX5
+
+config TARGET_SPARX5
+	bool "Microchip Sparx5 reference boards"
+	help
+	  Microchip's Sparx5 reference boards. It supports 2Gb DDR, and 2
+	  A53 cores. The pcb134 and pcb135 reference boards and the EDS-X
+	  evaluation system (EVB-VSC7558TSN) are told apart at boot, so one
+	  image serves all three.
+
+config TARGET_SPARX5_EXAMPLE
+	bool "Example board based on the Microchip Sparx5 SoC"
+	help
+	  A minimal board built on ARCH_SPARX5 alone, as a template for a
+	  board of one's own: console, DDR, SPI NOR with the environment,
+	  and the switch with its NPI port behind a copper PHY. Its
+	  devicetree describes those parts of the EDS-X evaluation system,
+	  so its image runs there. See doc/board/microchip/sparx5_boards.rst.
+
+endchoice
+
+config SYS_SOC
+	default "sparx5"
+
+config SYS_CONFIG_NAME
+	default "sparx5"
+
+config TEXT_BASE
+	default 0x35000000
+
+config SPARX5_SKIP_DRAM_INIT
+	bool "Skip DDR controller training in dram_init()"
+	help
+	  Assume DRAM has already been trained and is live (e.g. by a NOR
+	  loader U-Boot that handed off execution without a reset), and only
+	  read the DRAM size out of the devicetree instead of re-running the
+	  DDR controller/PHY training sequence. Retraining already-live DRAM
+	  while running out of it can corrupt the running image, so this is
+	  only safe for images entered directly into already-initialized
+	  DRAM (e.g. via JTAG), never for a normal boot from reset.
+
+source "board/mscc/sparx5/Kconfig"
+source "board/microchip/sparx5_example/Kconfig"
+
+endif

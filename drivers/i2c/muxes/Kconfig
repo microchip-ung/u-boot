@@ -44,3 +44,12 @@ config I2C_MUX_GPIO
 	  a GPIO based I2C multiplexer. This driver provides access to
 	  I2C busses connected through a MUX, which is controlled
 	  through GPIO pins.
+
+config I2C_MUX_PINCTRL
+	bool "pinctrl-based I2C multiplexer"
+	depends on I2C_MUX && PINCTRL_FULL
+	help
+	  Support an I2C multiplexer that selects each bus by setting a
+	  pinctrl state, such as one routing the controller's clock to one
+	  of several pins, as the Sparx5 reference boards do for their SFP
+	  cages. Ported from Linux's i2c-mux-pinctrl.

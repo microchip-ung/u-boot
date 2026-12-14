@@ -5,22 +5,13 @@
 
 #include <common.h>
 #include <asm/io.h>
-#include <asm/armv8/cpu.h>
-#include <asm/armv8/mmu.h>
-#include <debug_uart.h>
-#include <dm/uclass.h>
-#include <dm/uclass-internal.h>
 #include <linux/delay.h>
-#include <linux/sizes.h>
 #include <asm/global_data.h>
 #include <env.h>
-#include <env_internal.h>
 
 #include <asm/arch/soc.h>
 #include <asm/arch/lan969x_targets_a0.h>
 #include <asm/arch/lan969x_regs_a0.h>
-
-#include "lan969x.h"
 
 DECLARE_GLOBAL_DATA_PTR;
 
@@ -32,118 +23,10 @@ enum {
 	BOARD_TYPE_EV89P81A = 400, /* UNG8422 */
 };
 
-static struct mm_region fa_mem_map[] = {
-        {
-                .virt = PHYS_SDRAM_1,
-                .phys = PHYS_SDRAM_1,
-                .size = PHYS_SDRAM_1_SIZE,
-                .attrs = PTE_BLOCK_MEMTYPE(MT_NORMAL) |
-                         PTE_BLOCK_INNER_SHARE
-        }, {
-                .virt = LAN969X_SRAM_BASE,
-                .phys = LAN969X_SRAM_BASE,
-                .size = LAN969X_SRAM_SIZE,
-                .attrs = PTE_BLOCK_MEMTYPE(MT_NORMAL) |
-                         PTE_BLOCK_INNER_SHARE
-        }, {
-                .virt = LAN969X_QSPI0_MMAP,
-                .phys = LAN969X_QSPI0_MMAP,
-                .size = LAN969X_QSPI0_RANGE,
-                .attrs = PTE_BLOCK_MEMTYPE(MT_DEVICE_NGNRNE) |
-                         PTE_BLOCK_NON_SHARE |
-                         PTE_BLOCK_PXN | PTE_BLOCK_UXN
-        }, {
-                .virt = LAN969X_DEV_BASE,
-                .phys = LAN969X_DEV_BASE,
-                .size = LAN969X_DEV_SIZE,
-                .attrs = PTE_BLOCK_MEMTYPE(MT_DEVICE_NGNRNE) |
-                         PTE_BLOCK_NON_SHARE |
-                         PTE_BLOCK_PXN | PTE_BLOCK_UXN
-        }, {
-                .virt = LAN969X_USB_BASE,
-                .phys = LAN969X_USB_BASE,
-                .size = LAN969X_USB_SIZE,
-                .attrs = PTE_BLOCK_MEMTYPE(MT_DEVICE_NGNRNE) |
-                         PTE_BLOCK_NON_SHARE |
-                         PTE_BLOCK_PXN | PTE_BLOCK_UXN
-        }, {
-                /* List terminator */
-                0,
-        }
-};
-struct mm_region *mem_map = fa_mem_map;
-
-enum env_location env_get_location(enum env_operation op, int prio)
+/* The EV09P11A runs from SRAM only, without DDR */
+bool lan969x_board_has_ddr(void)
 {
-	boot_source_type_t boot_source = tfa_get_boot_source();
-
-	switch(boot_source) {
-	case BOOT_SOURCE_EMMC:
-		return prio == 0 ? ENVL_MMC : ENVL_UNKNOWN;
-	case BOOT_SOURCE_QSPI:
-		return prio == 0 ? ENVL_SPI_FLASH : ENVL_UNKNOWN;
-	case BOOT_SOURCE_SDMMC:
-		return prio == 0 ? ENVL_FAT : ENVL_UNKNOWN;
-	default:
-		return ENVL_UNKNOWN;
-	}
-}
-
-__weak void reset_cpu(void)
-{
-	clrbits_le32(CPU_RESET_PROT_STAT(LAN969X_CPU_BASE),
-		     CPU_RESET_PROT_STAT_SYS_RST_PROT_VCORE_M);
-
-	out_le32(GCB_SOFT_RST(LAN969X_GCB_BASE), GCB_SOFT_RST_SOFT_CHIP_RST(1));
-}
-
-int print_cpuinfo(void)
-{
-	printf("CPU:   ARM A53\n");
-	return 0;
-}
-
-int dram_init(void)
-{
-	gd->ram_size = tfa_get_dram_size();
-
-	/* Fall-back to compile-time default */
-	if (!gd->ram_size ||
-	    gd->board_type == BOARD_TYPE_EV09P11A)
-		gd->ram_size = LAN969X_DDR_SIZE_DEF;
-
-	return 0;
-}
-
-static void add_memory_bank(int bankno, phys_addr_t start, phys_size_t size)
-{
-	gd->bd->bi_dram[bankno].start = start;
-	gd->bd->bi_dram[bankno].size = size;
-}
-
-int dram_init_banksize(void)
-{
-	int bankno = 0;
-	phys_addr_t start;
-	phys_size_t size;
-
-	/* Add DDR */
-	if (gd->board_type != BOARD_TYPE_EV09P11A)
-		add_memory_bank(bankno++, PHYS_SDRAM_1, gd->ram_size);
-
-	/* First the lower half of SRAM */
-	size = tfa_get_sram_info(0, &start);
-	if (size) {
-		add_memory_bank(bankno++, start, size);
-	}
-
-	/* Upper half of SRAM has 1st 128K reserved for BL31 */
-	size = tfa_get_sram_info(1, &start);
-	if (size) {
-		add_memory_bank(bankno++, start, size);
-	}
-
-	return 0;
+	return gd->board_type != BOARD_TYPE_EV09P11A;
 }
 
 static void do_board_detect(void)
@@ -242,7 +125,7 @@ int embedded_dtb_select(void)
 }
 #endif
 
-static int lan969x_ev23x71a_board_init(void)
+static void lan969x_ev23x71a_phy_reset(void)
 {
 	u32 val;
 
@@ -269,8 +152,6 @@ static int lan969x_ev23x71a_board_init(void)
 	val = in_le32(GCB_GPIO_OUT_SET1(LAN969X_GCB_BASE));
 	val |= BIT(62 - 32);
 	out_le32(GCB_GPIO_OUT_SET1(LAN969X_GCB_BASE), val);
-
-	return 0;
 }
 
 #define rmw_le32(a, m, v)				\
@@ -282,7 +163,7 @@ static int lan969x_ev23x71a_board_init(void)
 	out_le32(a, val);				\
 }
 
-static int lan969x_ev09p11a_board_init(void)
+static void lan969x_ev09p11a_board_init(void)
 {
 	int poll_cnt = 0;
 	u32 val;
@@ -354,6 +235,11 @@ static int lan969x_ev09p11a_board_init(void)
 	val = in_le32(GCB_GPIO_OE(LAN969X_GCB_BASE));
 	val &= ~BIT(9);
 	out_le32(GCB_GPIO_OE(LAN969X_GCB_BASE), val);
+}
+
+static void lan969x_ev09p11a_phy_reset(void)
+{
+	u32 val;
 
 	/* Release the reset of the PHYs, for the lan8870 PHYs.
 	 * For the lan8840 PHY, it gets out of reset when chip gets out
@@ -378,19 +264,35 @@ static int lan969x_ev09p11a_board_init(void)
 	val = in_le32(GCB_GPIO_OUT_SET(LAN969X_GCB_BASE));
 	val |= BIT(1);
 	out_le32(GCB_GPIO_OUT_SET(LAN969X_GCB_BASE), val);
+}
 
-	return 0;
+/* The boards' PHYs out of reset, at board_init and again at switch start */
+static void lan969x_phy_reset_release(void)
+{
+	if (gd->board_type == BOARD_TYPE_EV23X71A)
+		lan969x_ev23x71a_phy_reset();
+
+	if (gd->board_type == BOARD_TYPE_EV09P11A)
+		lan969x_ev09p11a_phy_reset();
 }
 
 int board_init(void)
 {
-	if (gd->board_type == BOARD_TYPE_EV23X71A)
-		return lan969x_ev23x71a_board_init();
-
 	if (gd->board_type == BOARD_TYPE_EV09P11A)
-		return lan969x_ev09p11a_board_init();
+		lan969x_ev09p11a_board_init();
+
+	lan969x_phy_reset_release();
 
 	return 0;
+}
+
+/*
+ * The switch driver's hook at switch start, before it configures any port:
+ * the PHYs the ports reach, out of reset.
+ */
+void sparx5_board_switch_init(void)
+{
+	lan969x_phy_reset_release();
 }
 
 int board_late_init(void)
@@ -464,45 +366,3 @@ int board_late_init(void)
 	return 0;
 }
 
-void board_quiesce_devices(void)
-{
-	struct uclass *uc_dev;
-	int ret;
-
-	/* Removes all RVU PF devices */
-	ret = uclass_get(UCLASS_ETH, &uc_dev);
-	if (uc_dev)
-		ret = uclass_destroy(uc_dev);
-	if (ret)
-		printf("couldn't remove ethernet devices\n");
-}
-
-#ifdef CONFIG_DEBUG_UART_BOARD_INIT
-void board_debug_uart_init(void)
-{
-	u32 gpio;
-
-	/* Set GPIO 3 and 4 for ALT 1 to be used by FC0 */
-	gpio = in_le32(GCB_GPIO_ALT(LAN969X_GCB_BASE, 0));
-	gpio |= BIT(3) | BIT(4);
-	out_le32(GCB_GPIO_ALT(LAN969X_GCB_BASE, 0), gpio);
-
-	gpio = in_le32(GCB_GPIO_ALT(LAN969X_GCB_BASE, 1));
-	gpio &= ~(BIT(3) | BIT(4));
-	out_le32(GCB_GPIO_ALT(LAN969X_GCB_BASE, 1), gpio);
-
-	gpio = in_le32(GCB_GPIO_ALT(LAN969X_GCB_BASE, 2));
-	gpio &= ~(BIT(3) | BIT(4));
-	out_le32(GCB_GPIO_ALT(LAN969X_GCB_BASE, 2), gpio);
-}
-#endif
-
-int arch_cpu_init(void)
-{
-	return 0;
-}
-
-int mach_cpu_init(void)
-{
-	return 0;
-}

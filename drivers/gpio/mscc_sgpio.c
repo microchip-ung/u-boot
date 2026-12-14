@@ -71,6 +71,15 @@ const struct mscc_sgpio_props props_ocelot = {
 	.bit_source  = { 12, 23 },
 };
 
+/* The Ocelot register layout, with the configuration fields moved */
+const struct mscc_sgpio_props props_sparx5 = {
+	.regoff = { 0x00, 0x06, 0x26, 0x04, 0x05 },
+	.auto_repeat = {  6, 6  },
+	.port_width  = {  3, 4  },
+	.clk_freq    = {  8, 19 },
+	.bit_source  = { 12, 23 },
+};
+
 struct mscc_sgpio_priv {
 	u32 bitcount;
 	u32 ports;
@@ -266,6 +275,7 @@ static const struct dm_gpio_ops mscc_sgpio_ops = {
 static const struct udevice_id mscc_sgpio_ids[] = {
 	{ .compatible = "mscc,luton-sgpio", .data = (ulong)&props_luton },
 	{ .compatible = "mscc,ocelot-sgpio", .data = (ulong)&props_ocelot },
+	{ .compatible = "microchip,sparx5-sgpio", .data = (ulong)&props_sparx5 },
 	{ }
 };
 

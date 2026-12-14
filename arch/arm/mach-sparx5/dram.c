@@ -147,25 +147,31 @@ int dram_init(void)
 	fdt_read_array(fdt, node, "microchip,phy-reg", &config.phy, sizeof(config.phy) / sizeof(uint32_t));
 	fdt_read_array(fdt, node, "microchip,phy_timing-reg", &config.phy_timing, sizeof(config.phy_timing) / sizeof(uint32_t));
 
-	ret = ddr_init(&config);
-	if (ret)
-		PANIC("DDR initialization returns %d\n", ret);
+	if (IS_ENABLED(CONFIG_SPARX5_SKIP_DRAM_INIT)) {
+		VERBOSE("Skipping DDR training, DRAM assumed already live\n");
+	} else {
+		ret = ddr_init(&config);
+		if (ret)
+			PANIC("DDR initialization returns %d\n", ret);
 
-	if (!ret) {
-		uintptr_t err_off;
+		if (!ret) {
+			uintptr_t err_off;
 
-		err_off = ddr_test_data_bus();
-		if (err_off != 0)
-			PANIC("DDR data bus test: can't access memory @ %p\n", (void*) err_off);
+			err_off = ddr_test_data_bus();
+			if (err_off != 0)
+				PANIC("DDR data bus test: can't access memory @ %p\n",
+				      (void *)err_off);
 
-		err_off = ddr_test_addr_bus(&config);
-		if (err_off != 0)
-			PANIC("DDR address bus test: can't access memory @ %p\n", (void*) err_off);
+			err_off = ddr_test_addr_bus(&config);
+			if (err_off != 0)
+				PANIC("DDR address bus test: can't access memory @ %p\n",
+				      (void *)err_off);
 
-		VERBOSE("Memory test passed\n");
+			VERBOSE("Memory test passed\n");
+		}
+
+		memcpy((void *)VIRT_SDRAM_1, &config, sizeof(config));
 	}
-
-	memcpy((void *)VIRT_SDRAM_1, &config, sizeof(config));
 
 	gd->ram_size = config.info.size;
 

@@ -522,8 +522,8 @@ config MMC_SDHCI_ASPEED
 
 config MMC_SDHCI_ATMEL
 	bool "Atmel SDHCI controller support"
-	depends on ARCH_AT91 || TARGET_LAN966X || TARGET_LAN969X
-	depends on DM_MMC && BLK && (ARCH_AT91 || TARGET_LAN966X || TARGET_LAN969X)
+	depends on ARCH_AT91 || TARGET_LAN966X || ARCH_LAN969X
+	depends on DM_MMC && BLK && (ARCH_AT91 || TARGET_LAN966X || ARCH_LAN969X)
 	depends on MMC_SDHCI
 	help
 	  This enables support for the Atmel SDHCI controller, which supports
@@ -663,7 +663,7 @@ config MMC_SDHCI_ROCKCHIP
 config MMC_SDHCI_SPARX5
 	bool "Sparx5 SDHCI controller support"
 	depends on MMC_SDHCI
-	depends on TARGET_SPARX5
+	depends on ARCH_SPARX5
 
 config MMC_SDHCI_S5P
 	bool "SDHCI support on Samsung S5P SoC"

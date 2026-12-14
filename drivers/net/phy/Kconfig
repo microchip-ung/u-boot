@@ -223,6 +223,56 @@ endif # PHY_MICREL
 config PHY_MICROCHIP
 	bool "Microchip Ethernet PHYs support"
 
+config PHY_MICROCHIP_LAN80XX
+	bool "Microchip LAN80XX (Malibu-25/LAN8044) 1G/10G/25G PHY support"
+	depends on PHY_MICROCHIP
+	select PHYLIB_10G
+	select SFP_ID
+	help
+	  Support for the Microchip LAN8044 (Malibu-25) quad-port
+	  1G/10G/25G PHY at a forced speed: chip identification, PCS/SerDes/
+	  FEC configuration and link status, all plain register access.
+	  Auto-negotiation and KR training run on the chip's on-die MCU
+	  instead, which this does not start -- see
+	  PHY_MICROCHIP_LAN80XX_MCU_DFU.
+
+config PHY_MICROCHIP_LAN80XX_MCU_DFU
+	bool "Microchip LAN80XX (Malibu-25/LAN8044) MCU mailbox transport"
+	depends on PHY_MICROCHIP_LAN80XX
+	select SHA256
+	help
+	  Adds the mailbox protocol used to talk to the LAN8044's on-die
+	  MCU, needed for clause-73 negotiation and clause-72 training. On
+	  this silicon the MCU's boot ROM firmware is unusable, so its
+	  application firmware, compiled in behind this symbol, is downloaded
+	  over the same mailbox on every boot; nothing persists on-chip.
+	  SHA256 verifies the image was not corrupted in transit into the
+	  build.
+
+config CMD_MALIBU_PROBE
+	bool "LAN8044 (Malibu-25) bring-up commands"
+	depends on PHY_MICROCHIP_LAN80XX && MSCC_SPARX5_SWITCH && CMDLINE
+	select CMD_MDIO
+	help
+	  Add malibu_probe, malibu_link, malibu_link_line, malibu_status and
+	  malibu_sfp, which reach a LAN8044 over a raw MIIM bus: identify the
+	  PHY at an address, bring a channel up at a fixed speed, report its
+	  SerDes and PCS state, and read its SFP cage and module EEPROM.
+	  They work apart from the switch driver's configuration of the same
+	  channels, for board bring-up and fault finding, and use its MIIM
+	  bus controller code.
+
+config CMD_MALIBU_DEBUG
+	bool "LAN8044 (Malibu-25) characterisation commands"
+	depends on CMD_MALIBU_PROBE
+	help
+	  Add the LAN8044 commands used to characterise links and the chip,
+	  and the driver hooks they rely on: the SerDes self test, internal
+	  loopback, receiver and datapath resets, a restart soak, transmit
+	  equalisation overrides, the equaliser and packet monitor readouts,
+	  a channel listing, and the MCU and clause-73 controls and traces.
+	  Without this option the hooks are not compiled into the driver.
+
 config PHY_MOTORCOMM
 	tristate "Motorcomm PHYs"
 	help

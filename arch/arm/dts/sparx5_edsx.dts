@@ -1,0 +1,11 @@
+// SPDX-License-Identifier: (GPL-2.0+ OR MIT)
+/*
+ * Copyright (c) 2026 Microchip Technology Inc.
+ */
+
+#include "mscc,sparx5_edsx.dtsi"
+
+/ {
+	model = "Microchip Sparx5 EDSX (EVB-VSC7558TSN)";
+	compatible = "microchip,sparx5-edsx", "microchip,sparx5";
+};
